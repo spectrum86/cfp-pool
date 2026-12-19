@@ -64,6 +64,12 @@ tr.first td.pts,tr.first td.rk{color:var(--gold)}
 .side.lost{color:var(--muted)}.side.won{font-weight:600}
 .tbd{color:var(--muted)}
 .sit{font-size:14.5px;margin-top:8px;border-top:1px solid var(--line);padding-top:9px;overflow-wrap:anywhere}.sit b{font-weight:600}.sit div{color:var(--muted);margin-top:3px}
+.strip{display:grid;gap:12px;margin-bottom:16px}
+.now{background:var(--panel);border-radius:9px;padding:12px 14px}
+.now .line{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center}
+.now .tm{display:flex;align-items:center;gap:8px}.now .tm b{font:700 22px/1 var(--display)}
+.now .wp{color:var(--muted);font-size:14.5px}
+.now .sit{border:0;padding:0}
 .foot{font-size:14px;color:var(--muted);margin-top:8px;border-top:1px solid var(--line);padding-top:8px}
 .scen{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:28px;align-items:start}
 .bracket{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:auto repeat(4,auto);gap:14px 12px}
@@ -97,6 +103,7 @@ input[type=checkbox]{accent-color:var(--gold);width:17px;height:17px}
 @media(max-width:1180px){.scen{grid-template-columns:minmax(0,1fr)}.side-table{position:static}}
 @media(max-width:860px){.bracket{display:block}.bracket h3{margin:20px 0 8px}.slot{margin-bottom:12px}}
 @media(max-width:700px){
+ .now .livetxt{width:100%}
  .wrap{padding:0 14px}h1{font-size:28px}
  th,td{padding:8px 7px}.hide-s{display:none}
 }
@@ -255,6 +262,8 @@ function summaryPlay(json){
 // Play ids don't always increase, so the scoreboard is ahead only if the summary lacks its play.
 function latestPlay(board, json){
   const s = summaryPlay(json);
+  // A new probability can arrive before its play's description; the scoreboard may already have that.
+  if (s && !s.text && board && String(board.id) === s.id) return {...board, from:s.from};
   return !s ? board : !board || json.winprobability.some(x => String(x.playId) === String(board.id)) ? s : board;
 }
 // "(07:49) Shotgun #10 J.Hoover pass complete (#4 A.Smith)" -> "J.Hoover pass complete"
@@ -324,6 +333,13 @@ function writeHash(){
 }
 const rank = r => (r.tied ? 'T' : '') + r.rank;
 
+// Compact score and situation for each game in progress, shown above the standings.
+function liveStrip(){
+  const done = finals(live), chance = chances(live, ratings);
+  const on = G.filter(g => live[g.id]?.state === 'in' && sides(g,done).every(Boolean));
+  return on.length ? `<div class="strip">${on.map(g => { const x = live[g.id], ss = sides(g,done), q = chance(g, ...ss);
+    return `<section class="now" aria-label="Live game"><div class="line"><span class="livetxt">Live, ${esc(x.detail)}</span>${ss.map((t,i) => `<span class="tm">${logo(t)}${T[t].name} <b>${x.scores?.[t]??''}</b> <span class="wp">${pct(i?1-q:q)} to win</span></span>`).join('')}</div>${situation(x)}</section>`; }).join('')}</div>` : '';
+}
 function viewStandings(){
   const done = finals(live), isLive = G.some(g => live[g.id]?.state === 'in');
   const using = isLive && countLive ? leading(live) : done;
@@ -331,7 +347,7 @@ function viewStandings(){
   const wins = {}; Object.values(using).forEach(t => wins[t] = (wins[t]||0)+1);
   return `<div class="head"><div><h2>Standings</h2><div class="note">${n} of 11 games final</div></div>
    ${isLive ? `<label class="chk"><input type="checkbox" id="cl" data-key="cl" ${countLive?'checked':''}> Count teams leading right now</label>` : ''}</div>
-   <div class="scroll"><table><thead><tr><th class="l">Rank</th><th class="l">Player</th><th>Points</th>${isLive&&countLive?'<th>From live games</th>':''}<th class="hide-s">Best possible</th><th>Can finish first</th></tr></thead><tbody>
+   ${liveStrip()}<div class="scroll"><table><thead><tr><th class="l">Rank</th><th class="l">Player</th><th>Points</th>${isLive&&countLive?'<th>From live games</th>':''}<th class="hide-s">Best possible</th><th>Can finish first</th></tr></thead><tbody>
    ${rows.map(r => { const o = open.has(r.name), extra = r.pts - base[PLAYERS.indexOf(r.name)];
      return `<tr class="${r.rank===1&&r.pts?'first':''}"><td class="l rk">${rank(r)}</td><td class="l"><button class="name" data-key="p-${r.name}" data-open="${r.name}" aria-expanded="${o}">${r.name}</button></td><td class="pts">${r.pts}</td>${isLive&&countLive?`<td>${extra?'+'+extra:'0'}</td>`:''}<td class="hide-s">${r.max}</td><td class="${r.share?'':'out'}">${r.share?pct(r.share):'Out'}</td></tr>
      ${o?`<tr class="detail"><td colspan="6"><div class="chips">${TEAMS.map((t,c)=>({t,v:PICKS[r.name][c]})).sort((a,b)=>b.v-a.v).map(({t,v})=>`<span class="chip ${dead.has(t.id)?'dead':''}">${logo(t.id)}${t.name} <b>${v}</b>${wins[t.id]?` × ${wins[t.id]} = ${v*wins[t.id]}`:dead.has(t.id)?' out':''}</span>`).join('')}</div></td></tr>`:''}`; }).join('')}
@@ -348,6 +364,7 @@ function situation(x){
     move = pct(a) === pct(b) ? 'Win chances barely changed.' : `${name}'s chance to win went from ${pct(a)} to ${pct(b)}.`;
   }
   const text = playText(p.text);
+  if (!ball && !text) return '';
   return `<div class="sit">${ball ? `<b>${ball.name} ball, ${esc(p.down)}</b>` : ''}${text ? `<div>Last play: ${esc(text.replace(/\.$/,''))}.${move ? ' '+esc(move) : ''}</div>` : ''}</div>`;
 }
 function viewGames(){

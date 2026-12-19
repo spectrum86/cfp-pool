@@ -43,6 +43,8 @@ const bd=L.boardPlay({down:1,downDistanceText:'1st & 10 at BYU 36',possession:'8
 const js={winprobability:[{homeWinPercentage:.9,playId:'460'},{homeWinPercentage:.92,playId:'461'}],drives:{previous:[],current:{plays:[{id:'461',text:'y',end:{down:4,downDistanceText:'4th & 6 at BYU 45',team:{id:'84'}}},{id:'459',text:'Timeout BYU, clock 07:45'}]}}}, sm=L.summaryPlay(js);
 assert.equal(bd.down,'1st & 10 at BYU 36'); assert.equal(sm.down,'4th & 6 at BYU 45'); near(sm.from,.9);
 assert.equal(L.latestPlay(bd,js),bd); assert.deepEqual(L.latestPlay({...bd,id:'460'},js),sm); assert.deepEqual(L.latestPlay(null,js),sm); assert.equal(L.latestPlay(bd,{}),bd); assert.equal(L.latestPlay(null,{}),null);
+const early={...js,winprobability:[...js.winprobability,{homeWinPercentage:.88,playId:'467'}]}, e1=L.latestPlay(bd,early); // probability before description
+assert.equal(e1.text,'x'); assert.equal(e1.down,bd.down); near(e1.from,.92); assert.equal(L.latestPlay({...bd,id:'460'},early).text,'');
 const to=L.summaryPlay({...js,winprobability:[...js.winprobability,{homeWinPercentage:.93,playId:'459'}]}); assert.equal(to.text,'y'); assert.equal(to.down,sm.down); near(to.from,.9); near(to.hp,.93);
 assert.equal(L.boardPlay({down:1,lastPlay:{id:'1'}}),null); assert.equal(L.boardPlay(undefined),null); assert.equal(L.summaryPlay({}),null);
 assert.equal(L.summaryPlay({winprobability:[{homeWinPercentage:.5,playId:'9'}]}).down,'');

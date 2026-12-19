@@ -333,7 +333,7 @@ function writeHash(){
 }
 const rank = r => (r.tied ? 'T' : '') + r.rank;
 
-// Compact score and situation for each game in progress, shown above the standings.
+// Compact score and situation for each game in progress, shown on Standings and Scenarios.
 function liveStrip(){
   const done = finals(live), chance = chances(live, ratings);
   const on = G.filter(g => live[g.id]?.state === 'in' && sides(g,done).every(Boolean));
@@ -384,7 +384,7 @@ function viewScenarios(){
   const top = rows.filter(r => r.rank === 1).map(r => r.name);
   const head = n === 11 ? `${top.join(' and ')} ${top.length>1?'tie for first':'wins the pool'}` : n ? `${n} of 11 games decided` : 'Pick a winner to start';
   return `<h2>Scenarios</h2><p class="note" style="margin:5px 0 14px">Click a team to send it through. Click it again to undo. Percentages are each team's chance to win that matchup. Final games are locked in.</p>
-  <div class="tools"><select class="btn" id="path" data-key="path" aria-label="Show a way for a player to win"><option value="">Show how a player wins…</option>${PLAYERS.map(p=>`<option>${p}</option>`).join('')}</select>
+  ${liveStrip()}<div class="tools"><select class="btn" id="path" data-key="path" aria-label="Show a way for a player to win"><option value="">Show how a player wins…</option>${PLAYERS.map(p=>`<option>${p}</option>`).join('')}</select>
   <button class="btn" data-act="favorites" data-key="favorites">Favorites win</button><button class="btn" data-act="chalk" data-key="chalk">Higher seeds win</button><button class="btn" data-act="random" data-key="random">Random</button><button class="btn" data-act="clear" data-key="clear">Clear</button><button class="btn" data-act="share" data-key="share">Copy link</button>
   <span class="note" id="msg" role="status">${esc(msg)}</span></div>
   <div class="scen"><div class="bracket">${ROUNDS.map((name,r) => `<h3 style="grid-column:${r+1};grid-row:1">${name}</h3>${G.filter(g=>g.r===r).map(g => { const ss = sides(g,w), lock = !!done[g.id], q = !lock && ss[0] && ss[1] ? chance(g, ...ss) : null;

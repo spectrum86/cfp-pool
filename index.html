@@ -63,6 +63,7 @@ tr.first td.pts,tr.first td.rk{color:var(--gold)}
 .side .wp{margin-left:auto;color:var(--muted);font-variant-numeric:tabular-nums;font-size:15px}.side .sc+.wp{margin-left:4px;width:42px;text-align:right}
 .side.lost{color:var(--muted)}.side.won{font-weight:600}
 .tbd{color:var(--muted)}
+.sit{font-size:14.5px;margin-top:8px;border-top:1px solid var(--line);padding-top:9px;overflow-wrap:anywhere}.sit b{font-weight:600}.sit div{color:var(--muted);margin-top:3px}
 .foot{font-size:14px;color:var(--muted);margin-top:8px;border-top:1px solid var(--line);padding-top:8px}
 .scen{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:28px;align-items:start}
 .bracket{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:auto repeat(4,auto);gap:14px 12px}
@@ -232,6 +233,38 @@ function fromMoneyline(home, away){
   const h = f(home), a = f(away);
   return h+a > 0 ? h/(h+a) : null;
 }
+// Latest play as {id, text, hp: home win probability, from: hp before it, down, team with the ball}.
+// The scoreboard and the game summary can each be a play ahead, so the newer one is used,
+// and its probability with it, to keep the situation and the odds in step.
+function boardPlay(s){
+  const p = s?.lastPlay, hp = p?.probability?.homeWinPercentage;
+  return p?.id && typeof hp === 'number' ? {id:p.id, text:p.text || '', hp, from:null,
+    down:!p.scoreValue && s.down > 0 && s.downDistanceText || '', team:s.possession || null} : null;
+}
+function summaryPlay(json){
+  const w = json?.winprobability || [], n = w.at(-1);
+  if (typeof n?.homeWinPercentage !== 'number') return null;
+  const plays = new Map([...(json.drives?.previous || []), json.drives?.current].flatMap(d => d?.plays || []).map(p => [String(p.id), p]));
+  const at = i => plays.get(String(w[i]?.playId));
+  let i = w.length-1;
+  while (i > 0 && /^timeout/i.test(at(i)?.text || '')) i--; // describe the play before a timeout
+  const p = at(i), e = p?.end;
+  return {id:String(n.playId), text:p?.text || '', hp:n.homeWinPercentage, from:w[i-1]?.homeWinPercentage ?? null,
+    down:!p?.scoringPlay && e?.down > 0 && e.downDistanceText || '', team:e?.team?.id || null};
+}
+// Play ids don't always increase, so the scoreboard is ahead only if the summary lacks its play.
+function latestPlay(board, json){
+  const s = summaryPlay(json);
+  return !s ? board : !board || json.winprobability.some(x => String(x.playId) === String(board.id)) ? s : board;
+}
+// "(07:49) Shotgun #10 J.Hoover pass complete (#4 A.Smith)" -> "J.Hoover pass complete"
+function playText(text){
+  const overturned = /overturned/i.test(text);
+  let t = text.split(/\s*\(Original Play:/i)[0].replace(/^\(\d*:\d+\)\s*/,'').replace(/\b(No Huddle-?|Shotgun)\s*/gi,'').replace(/#\d+\s+/g,'')
+    .replace(/\s*\([A-Z][\w.'’;:, -]*\)/g,'').replace(/\s*The previous play is under.*/i,'').replace(/,? clock \d*:\d+/gi,'').replace(/TOUCHDOWN\s+(?=\S)/,'TOUCHDOWN. ').replace(/1ST DOWN/g,'first down').trim();
+  if (overturned) t = t.split(/\.\s+[A-Z]+ is challenging/)[0].replace(/\s*CALL OVERTURNED\.?/i,'') + ' (call overturned)';
+  return t.length > 150 ? t.slice(0,150).replace(/\s+\S*$/,'') + '…' : t;
+}
 function parseRatings(json){
   const out = {};
   for (const i of json.items || []) { const id = i.team.$ref.match(/teams\/(\d+)/)?.[1], v = i.predictives?.find(p => p.name === 'fpi')?.value;
@@ -249,12 +282,12 @@ function parseFeed(json, prev={}){
       if (st.completed && t.winner) winner = t.team.id;
     }
     // ESPN leaves the probability out between some plays, so keep the last one.
-    const hp = c.situation?.lastPlay?.probability?.homeWinPercentage;
+    const play = st.state === 'in' ? boardPlay(c.situation) : null, hp = play?.hp;
     const side = h => c.competitors.find(t => t.homeAway === h)?.team.id;
     const prob = typeof hp === 'number' && T[side('home')] && T[side('away')] ? {[side('home')]:hp, [side('away')]:1-hp} : prev[e.id]?.prob || null;
     const ml = c.odds?.find(o => o?.moneyline)?.moneyline, lp = ml && st.state === 'pre' ? fromMoneyline(ml.home?.close?.odds, ml.away?.close?.odds) : null;
     const line = lp && T[side('home')] && T[side('away')] ? {[side('home')]:lp, [side('away')]:1-lp} : prev[e.id]?.line || null;
-    out[e.id] = {line, prob, home:side('home'), away:side('away'), state:st.state, completed:!!st.completed, detail:st.shortDetail || st.detail || '', date:e.date, scores, winner,
+    out[e.id] = {line, prob, play, home:side('home'), away:side('away'), state:st.state, completed:!!st.completed, detail:st.shortDetail || st.detail || '', date:e.date, scores, winner,
       tv:(c.broadcasts || []).flatMap(b => b.names || []).join(', '), venue:c.venue && c.venue.fullName};
   }
   return out;
@@ -306,6 +339,17 @@ function viewStandings(){
    <p class="note">Points are a player's rank for a team times that team's playoff wins. A first-round bye doesn't count as a win. “Can finish first” is the chance of winning or tying for first. It uses ESPN's live win probability for games in progress, DraftKings betting odds for games with both teams set, and ESPN's team ratings for later matchups.</p>`;
 }
 function feeder(s){ const g = G.find(x => x.id === s.w), w = sides(g,finals(live)); return w[0]&&w[1] ? `${T[w[0]].name} / ${T[w[1]].name} winner` : `${g.label} winner`; }
+function situation(x){
+  const p = x.play; if (!p || x.state !== 'in') return '';
+  const paused = /half|end|delay/i.test(x.detail), ball = !paused && p.down && T[p.team];
+  let move = '';
+  if (p.from !== null && T[x.home] && T[x.away]) {
+    const up = p.hp >= p.from, a = up ? p.from : 1-p.from, b = up ? p.hp : 1-p.hp, name = T[up ? x.home : x.away].name;
+    move = pct(a) === pct(b) ? 'Win chances barely changed.' : `${name}'s chance to win went from ${pct(a)} to ${pct(b)}.`;
+  }
+  const text = playText(p.text);
+  return `<div class="sit">${ball ? `<b>${ball.name} ball, ${esc(p.down)}</b>` : ''}${text ? `<div>Last play: ${esc(text.replace(/\.$/,''))}.${move ? ' '+esc(move) : ''}</div>` : ''}</div>`;
+}
 function viewGames(){
   const done = finals(live);
   return ROUNDS.map((name,r) => `<section class="round"><h2>${name}</h2><div class="games">${
@@ -316,7 +360,7 @@ function viewGames(){
         esc(d.toLocaleDateString([], {weekday:'short',month:'short',day:'numeric'})+', '+d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit',timeZoneName:'short'}));
       return `<article class="game"><div class="meta"><span>${when}</span><span>${r===1||r===2?g.label:''}</span></div>${[g.a,g.b].map((s,i) => { const t = ss[i];
         return t ? `<div class="side ${w?(w===t?'won':'lost'):''}"><span class="seed">${T[t].seed}</span>${logo(t)}<span>${T[t].name}</span>${on||x.state==='post'?`<span class="sc">${x.scores?.[t]??''}</span>`:''}${q!==null?`<span class="wp">${pct(i?1-q:q)}</span>`:''}</div>` : `<div class="side tbd"><span class="seed"></span>${esc(feeder(s))}</div>`; }).join('')}
-        <div class="foot">${q!==null?'Percentages are chances to win<br>':''}${esc(x.venue||g.venue)} · ${esc(x.tv||g.tv)}</div></article>`; }).join('')}</div></section>`).join('');
+        ${situation(x)}<div class="foot">${q!==null?'Percentages are chances to win<br>':''}${esc(x.venue||g.venue)} · ${esc(x.tv||g.tv)}</div></article>`; }).join('')}</div></section>`).join('');
 }
 function viewScenarios(){
   const done = finals(live), w = scenario(), chance = chances(live, ratings), rows = standings(w, w, chance), n = Object.keys(w).length;
@@ -376,8 +420,9 @@ async function refresh(){
     await Promise.all(Object.entries(next).filter(([,x]) => x.state === 'in').map(async ([id,x]) => {
       try {
         const s = await fetch(SUMMARY+id, {cache:'no-store', signal:AbortSignal.timeout(8000)});
-        const p = (await s.json()).winprobability?.at(-1)?.homeWinPercentage;
-        if (typeof p === 'number' && T[x.home] && T[x.away]) x.prob = {[x.home]:p, [x.away]:1-p};
+        if (!s.ok) throw new Error(s.status);
+        x.play = latestPlay(x.play, await s.json());
+        if (x.play && T[x.home] && T[x.away]) x.prob = {[x.home]:x.play.hp, [x.away]:1-x.play.hp};
       } catch (e) { console.warn('Win probability:', e); }
     }));
     if (Date.now() - ratingsAt > 6*36e5) try {

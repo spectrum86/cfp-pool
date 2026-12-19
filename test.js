@@ -1,7 +1,7 @@
 // Run with: node test.js
 const fs = require('fs'), assert = require('assert');
 const src = fs.readFileSync(__dirname+'/index.html','utf8').match(/<script id="logic">([\s\S]*?)<\/script>/)[1];
-const L = new Function(src+';return {TEAMS,PICKS,PLAYERS,G,clean,score,outlook,bestPath,leading,finals,eliminated,eachOutcome,chances,fromMoneyline,parseRatings,normal,FPI,parseFeed,standings}')();
+const L = new Function(src+';return {TEAMS,PICKS,PLAYERS,G,clean,score,outlook,bestPath,leading,finals,eliminated,eachOutcome,chances,fromMoneyline,parseRatings,normal,FPI,parseFeed,standings,boardPlay,summaryPlay,latestPlay,playText}')();
 assert.equal(L.PLAYERS.length,16);
 for (const p of L.PLAYERS) assert.deepEqual([...L.PICKS[p]].sort((a,b)=>a-b),[1,2,3,4,5,6,7,8,9,10,11,12],p);
 const id = n => L.TEAMS.find(t=>t.name===n).id, [g1,g2,g3,g4,peach,rose,fiesta,cotton,orange,sugar,final] = L.G.map(g=>g.id);
@@ -36,6 +36,15 @@ L.PLAYERS.forEach((p,i)=>near(mix.share[i],.8*yb.share[i]+.2*yi.share[i]));
 assert.equal(L.parseRatings({items:[]}),null);
 const ev=(state,sit,odds)=>({events:[{id:g1,date:'',status:{type:{state}},competitions:[{situation:sit,odds,competitors:[{homeAway:'home',score:'21',team:{id:'252'}},{homeAway:'away',score:'14',team:{id:'84'}}]}]}]});
 const f0=L.parseFeed(ev('pre',undefined,[{moneyline:{home:{close:{odds:'-110'}},away:{close:{odds:'-110'}}}}])); near(f0[g1].line['252'],.5);
-const f1=L.parseFeed(ev('in',{lastPlay:{probability:{homeWinPercentage:.7}}}),f0); near(f1[g1].prob['252'],.7); near(f1[g1].line['252'],.5);
+const f1=L.parseFeed(ev('in',{lastPlay:{id:'5',probability:{homeWinPercentage:.7}}}),f0); near(f1[g1].prob['252'],.7); near(f1[g1].line['252'],.5);
 near(L.parseFeed(ev('in'),f1)[g1].prob['252'],.7);
+// Live situation
+const bd=L.boardPlay({down:1,downDistanceText:'1st & 10 at BYU 36',possession:'84',lastPlay:{id:'467',text:'x',scoreValue:0,probability:{homeWinPercentage:.88}}});
+const js={winprobability:[{homeWinPercentage:.9,playId:'460'},{homeWinPercentage:.92,playId:'461'}],drives:{previous:[],current:{plays:[{id:'461',text:'y',end:{down:4,downDistanceText:'4th & 6 at BYU 45',team:{id:'84'}}},{id:'459',text:'Timeout BYU, clock 07:45'}]}}}, sm=L.summaryPlay(js);
+assert.equal(bd.down,'1st & 10 at BYU 36'); assert.equal(sm.down,'4th & 6 at BYU 45'); near(sm.from,.9);
+assert.equal(L.latestPlay(bd,js),bd); assert.deepEqual(L.latestPlay({...bd,id:'460'},js),sm); assert.deepEqual(L.latestPlay(null,js),sm); assert.equal(L.latestPlay(bd,{}),bd); assert.equal(L.latestPlay(null,{}),null);
+const to=L.summaryPlay({...js,winprobability:[...js.winprobability,{homeWinPercentage:.93,playId:'459'}]}); assert.equal(to.text,'y'); assert.equal(to.down,sm.down); near(to.from,.9); near(to.hp,.93);
+assert.equal(L.boardPlay({down:1,lastPlay:{id:'1'}}),null); assert.equal(L.boardPlay(undefined),null); assert.equal(L.summaryPlay({}),null);
+assert.equal(L.summaryPlay({winprobability:[{homeWinPercentage:.5,playId:'9'}]}).down,'');
+assert.equal(L.playText('(09:00) Shotgun #28 K.Martin rush middle for 4 yards gain to the BYU45 (#16 I.Glasker)'),'K.Martin rush middle for 4 yards gain to the BYU45');
 console.log('All checks passed'); console.table(L.PLAYERS.map((p,i)=>({p,max:o.max[i],chance:(100*mix.share[i]).toFixed(1)+'%'})));

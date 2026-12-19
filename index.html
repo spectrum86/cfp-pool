@@ -324,7 +324,7 @@ function viewScenarios(){
   const head = n === 11 ? `${top.join(' and ')} ${top.length>1?'tie for first':'wins the pool'}` : n ? `${n} of 11 games decided` : 'Pick a winner to start';
   return `<h2>Scenarios</h2><p class="note" style="margin:5px 0 14px">Click a team to send it through. Click it again to undo. Percentages are each team's chance to win that matchup. Final games are locked in.</p>
   <div class="tools"><select class="btn" id="path" data-key="path" aria-label="Show a way for a player to win"><option value="">Show how a player wins…</option>${PLAYERS.map(p=>`<option>${p}</option>`).join('')}</select>
-  <button class="btn" data-act="chalk" data-key="chalk">Higher seeds win</button><button class="btn" data-act="random" data-key="random">Random</button><button class="btn" data-act="clear" data-key="clear">Clear</button><button class="btn" data-act="share" data-key="share">Copy link</button>
+  <button class="btn" data-act="favorites" data-key="favorites">Favorites win</button><button class="btn" data-act="chalk" data-key="chalk">Higher seeds win</button><button class="btn" data-act="random" data-key="random">Random</button><button class="btn" data-act="clear" data-key="clear">Clear</button><button class="btn" data-act="share" data-key="share">Copy link</button>
   <span class="note" id="msg" role="status">${esc(msg)}</span></div>
   <div class="scen"><div class="bracket">${ROUNDS.map((name,r) => `<h3 style="grid-column:${r+1};grid-row:1">${name}</h3>${G.filter(g=>g.r===r).map(g => { const ss = sides(g,w), lock = !!done[g.id], q = !lock && ss[0] && ss[1] ? chance(g, ...ss) : null;
     return `<div class="slot" role="group" aria-label="${g.label}" style="grid-column:${r+1};grid-row:${g.row+1}/span ${[1,1,2,4][r]}"><div class="lab">${lock?'Final':r===3?'Las Vegas':r?g.label:live[g.id]?.state==='in'?'<span class="livetxt">Live now</span>':'&nbsp;'}</div>${ss.map((t,i) => t ?
@@ -380,7 +380,7 @@ async function refresh(){
   timer = setTimeout(refresh, soon || failed ? 30000 : 300000);
 }
 function setPicks(w, m=''){ picks = w; msg = m; writeHash(); render(); }
-function fill(choose){ const w = {...finals(live)}; for (const g of G) if (!w[g.id]) w[g.id] = choose(sides(g,w)); return w; }
+function fill(choose){ const w = {...finals(live)}; for (const g of G) if (!w[g.id]) w[g.id] = choose(sides(g,w), g); return w; }
 
 document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
@@ -388,6 +388,7 @@ document.addEventListener('click', async e => {
   if (b.dataset.open) { open.has(b.dataset.open) ? open.delete(b.dataset.open) : open.add(b.dataset.open); return render(); }
   if (b.dataset.game) { const w = scenario(), g = b.dataset.game; if (w[g] === b.dataset.team) delete w[g]; else w[g] = b.dataset.team; return setPicks(clean(w)); }
   const act = b.dataset.act;
+  if (act === 'favorites') { const chance = chances(live, ratings); setPicks(fill((s,g) => s[chance(g, ...s) >= .5 ? 0 : 1])); }
   if (act === 'chalk') setPicks(fill(s => T[s[0]].seed < T[s[1]].seed ? s[0] : s[1]));
   if (act === 'random') setPicks(fill(s => s[Math.random() < .5 ? 0 : 1]));
   if (act === 'clear') setPicks({});

@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Satchel's CFP Pool</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#091422;--panel:#0f1f33;--raise:#172b45;--line:#263c59;--text:#eef3f9;--muted:#a3b4c9;--gold:#e9b949;--ink:#14100a;--live:#ff7b6b;
+--display:"Barlow Condensed","Arial Narrow",sans-serif;--body:Barlow,system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 var(--body)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+h1,h2,h3{font-family:var(--display);margin:0;line-height:1.1;text-wrap:balance}
+h1{font-size:34px;font-weight:700}
+h2{font-size:26px;font-weight:600}
+h3{font-size:19px;font-weight:600}
+button,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+header .top{display:flex;flex-wrap:wrap;gap:6px 24px;align-items:baseline;justify-content:space-between;padding:22px 0 14px}
+#status{color:var(--muted);font-size:14px;display:flex;gap:12px;align-items:center}
+#status.bad{color:var(--live)}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;gap:24px;overflow-x:auto}
+nav a{font:600 19px var(--display);color:var(--muted);text-decoration:none;padding:11px 0;border-bottom:3px solid transparent;white-space:nowrap}
+nav a:hover{color:var(--text)}
+nav a[aria-current]{color:var(--text);border-color:var(--gold)}
+main.wrap{padding-top:26px;padding-bottom:60px}
+.head{display:flex;flex-wrap:wrap;gap:10px 24px;justify-content:space-between;align-items:center;margin-bottom:14px}
+.note{color:var(--muted);font-size:14px;max-width:70ch}
+.btn{background:var(--raise);border:1px solid var(--line);border-radius:6px;padding:7px 13px;font-weight:500}
+.btn:hover{border-color:var(--muted)}
+select.btn{max-width:100%}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th{font:600 15px var(--display);color:var(--muted);text-align:right;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:bottom}
+td{text-align:right;padding:8px 12px;border-bottom:1px solid var(--line)}
+th.l,td.l{text-align:left}
+td.rk{color:var(--muted);width:52px}
+td.pts{font:700 23px/1.1 var(--display)}
+tr.first td.pts,tr.first td.rk{color:var(--gold)}
+.name{background:none;border:0;padding:3px 0;font-weight:600;text-align:left}
+.name::after{content:"+";color:var(--muted);margin-left:9px;font-weight:400}
+.name[aria-expanded=true]::after{content:"\2212"}
+.out{color:var(--muted)}
+.detail td{background:var(--panel);text-align:left;padding:12px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:flex;align-items:center;gap:7px;background:var(--raise);border-radius:6px;padding:4px 10px 4px 5px;font-size:14px}
+.chip.dead{opacity:.55}
+.logo{width:26px;height:26px;background:#fff;border-radius:5px;padding:2px;object-fit:contain;flex:none;display:block}
+.round{margin-bottom:30px}
+.round h2{margin-bottom:10px}
+.games{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:12px}
+.game{background:var(--panel);border-radius:9px;padding:12px 14px}
+.meta{display:flex;justify-content:space-between;gap:10px;font-size:14px;color:var(--muted);margin-bottom:8px}
+.livetxt{color:var(--live);font-weight:600}
+.side{display:flex;align-items:center;gap:9px;padding:4px 0;min-height:36px}
+.side .seed{color:var(--muted);font-size:14px;width:17px;text-align:right;flex:none}
+.side .sc{margin-left:auto;font:700 24px/1 var(--display);font-variant-numeric:tabular-nums}
+.side.lost{color:var(--muted)}.side.won{font-weight:600}
+.tbd{color:var(--muted)}
+.foot{font-size:14px;color:var(--muted);margin-top:8px;border-top:1px solid var(--line);padding-top:8px}
+.scen{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:28px;align-items:start}
+.bracket{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:auto repeat(4,auto);gap:14px 12px}
+.bracket h3{color:var(--muted)}
+.slot{align-self:center;min-width:0}
+.slot .lab{font-size:13px;color:var(--muted);margin-bottom:4px}
+.pick{display:flex;align-items:center;gap:8px;width:100%;min-height:42px;background:var(--panel);border:1px solid var(--line);padding:6px 8px;text-align:left;font-size:15px;line-height:1.15}
+.pick:first-of-type{border-radius:7px 7px 0 0;border-bottom:0}
+.pick:last-of-type{border-radius:0 0 7px 7px}
+.pick:not(:disabled):hover{background:var(--raise)}
+.pick[aria-pressed=true]{background:var(--gold);color:var(--ink);font-weight:600}
+.pick .seed{margin-left:auto;font-size:13px;opacity:.8}
+.pick:disabled{cursor:default}
+.pick.lostp{color:var(--muted)}
+.side-table{position:sticky;top:66px;background:var(--panel);border-radius:9px;padding:14px 6px 6px}
+.side-table h2,.side-table p{padding:0 10px}
+.side-table p{margin:5px 0 6px}
+.side-table td{padding:4px 10px}.side-table th{padding:5px 10px}
+.side-table tr:last-child td{border:0}
+.side-table td.pts{font-size:20px}
+.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:20px}
+#msg{min-height:21px}
+.picks th{text-align:center}.picks td{text-align:center}
+.picks th.l,.picks td.l{text-align:left;position:sticky;left:0;background:var(--bg);font-weight:600}
+.picks .logo{margin:0 auto 5px;width:34px;height:34px}
+.picks th.dead,.picks td.dead{opacity:.45}
+.top12{background:var(--gold);color:var(--ink);font-weight:600;border-radius:5px;padding:2px 10px}
+label.chk{display:flex;gap:8px;align-items:center}
+input[type=checkbox]{accent-color:var(--gold);width:17px;height:17px}
+@media(max-width:1020px){.scen{grid-template-columns:minmax(0,1fr)}.side-table{position:static}}
+@media(max-width:700px){
+ .wrap{padding:0 14px}h1{font-size:28px}
+ .bracket{display:block}.bracket h3{margin:20px 0 8px}.slot{margin-bottom:12px}
+ th,td{padding:8px 7px}.hide-s{display:none}
+}
+</style>
+</head>
+<body>
+<header class="wrap"><div class="top"><h1>Satchel's CFP Pool</h1><div id="status" role="status"></div></div></header>
+<nav aria-label="Sections"><div class="wrap">
+<a href="#standings">Standings</a><a href="#games">Games</a><a href="#scenarios">Scenarios</a><a href="#picks">All picks</a>
+</div></nav>
+<main class="wrap" id="app"></main>
+
+<script id="logic">
+// ---------- Pool data. Pick columns follow the TEAMS order. ----------
+const TEAMS = [
+  ['61','Georgia',1],['254','Utah',2],['87','Notre Dame',3],['251','Texas',5],
+  ['154','Wake Forest',4],['2633','Tennessee',6],['2390','Miami',7],['84','Indiana',9],
+  ['252','BYU',8],['68','Boise State',12],['2294','Iowa',11],['2641','Texas Tech',10],
+].map(([id,name,seed]) => ({id,name,seed}));
+const T = Object.fromEntries(TEAMS.map(t => [t.id,t]));
+const PICKS = {
+  Will:[12,11,10,9,8,7,6,5,4,3,2,1],     Dylan:[12,3,10,8,9,6,11,7,5,1,2,4],
+  Satchel:[12,5,10,11,3,8,9,7,6,1,2,4],  'Dave W':[10,9,11,12,5,4,8,3,7,1,6,2],
+  Casey:[12,8,11,10,3,6,9,7,4,1,2,5],    Peter:[10,7,11,12,4,3,2,6,5,1,8,9],
+  Danny:[12,8,11,10,5,4,9,3,6,1,7,2],    Phildo:[12,8,10,9,5,4,11,6,3,1,7,2],
+  Mike:[12,2,11,9,3,6,10,7,5,1,8,4],     Ronda:[12,11,9,10,4,2,7,5,6,1,8,3],
+  Blas:[12,10,11,9,4,8,7,6,5,1,2,3],     Tim:[12,11,9,7,8,6,10,5,4,1,3,2],
+  Mark:[11,8,12,10,5,6,9,7,4,1,3,2],     Lance:[12,7,9,10,5,8,11,6,4,1,3,2],
+  Jake:[9,6,10,12,4,8,11,7,5,1,3,2],     Camden:[12,6,10,11,5,8,9,7,4,1,3,2],
+};
+const PLAYERS = Object.keys(PICKS);
+const ROUNDS = ['First round','Quarterfinals','Semifinals','Championship'];
+// Bracket. Each side is a team id, or {w: game} for the winner of that game.
+// Listed so every game comes after the games that feed it. `id` is ESPN's event id.
+const G = [
+  {id:'401874295',r:0,row:1,label:'First round',a:'252',b:'84',date:'2026-12-19T01:00Z',venue:'LaVell Edwards Stadium',tv:'ESPN'},
+  {id:'401874297',r:0,row:2,label:'First round',a:'251',b:'68',date:'2026-12-19T20:30Z',venue:'DKR-Texas Memorial Stadium',tv:'TNT'},
+  {id:'401874298',r:0,row:3,label:'First round',a:'2390',b:'2641',date:'2026-12-20T00:30Z',venue:'Hard Rock Stadium',tv:'TNT'},
+  {id:'401874296',r:0,row:4,label:'First round',a:'2633',b:'2294',date:'2026-12-19T17:00Z',venue:'Neyland Stadium',tv:'ABC, ESPN'},
+  {id:'401874342',r:1,row:1,label:'Peach Bowl',a:'61',b:{w:'401874295'},date:'2027-01-01T21:00Z',venue:'Mercedes-Benz Stadium',tv:'ABC, ESPN'},
+  {id:'401874321',r:1,row:2,label:'Rose Bowl',a:'154',b:{w:'401874297'},date:'2027-01-02T01:00Z',venue:'Rose Bowl',tv:'ESPN'},
+  {id:'401874299',r:1,row:3,label:'Fiesta Bowl',a:'254',b:{w:'401874298'},date:'2026-12-31T00:30Z',venue:'State Farm Stadium',tv:'TNT'},
+  {id:'401874320',r:1,row:4,label:'Cotton Bowl',a:'87',b:{w:'401874296'},date:'2027-01-01T17:00Z',venue:'AT&T Stadium',tv:'TNT'},
+  {id:'401874300',r:2,row:1,label:'Orange Bowl',a:{w:'401874342'},b:{w:'401874321'},date:'2027-01-15T00:30Z',venue:'Hard Rock Stadium',tv:'TNT'},
+  {id:'401874301',r:2,row:3,label:'Sugar Bowl',a:{w:'401874299'},b:{w:'401874320'},date:'2027-01-16T00:30Z',venue:'Caesars Superdome',tv:'ABC, ESPN'},
+  {id:'401874322',r:3,row:1,label:'National Championship',a:{w:'401874300'},b:{w:'401874301'},date:'2027-01-26T00:30Z',venue:'Allegiant Stadium',tv:'ABC, ESPN'},
+];
+const FEED = 'https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard?seasontype=3&week=999&dates=2026&groups=80&limit=200';
+
+// ---------- Pool logic. `winners` maps game id -> winning team id. ----------
+const sideOf = (s,winners) => typeof s === 'string' ? s : winners[s.w] || null;
+const sides = (g,winners) => [sideOf(g.a,winners), sideOf(g.b,winners)];
+// Drop any winner that can no longer be in its game (an earlier pick changed).
+function clean(winners){
+  const out = {};
+  for (const g of G) if (winners[g.id] && sides(g,out).includes(winners[g.id])) out[g.id] = winners[g.id];
+  return out;
+}
+function score(winners){
+  const pts = PLAYERS.map(() => 0);
+  for (const id of Object.values(winners)) {
+    const c = TEAMS.findIndex(t => t.id === id);
+    PLAYERS.forEach((p,i) => pts[i] += PICKS[p][c]);
+  }
+  return pts;
+}
+function eachOutcome(winners, fn){
+  const w = {...winners};
+  (function go(i){
+    if (i === G.length) return fn(w);
+    const g = G[i];
+    if (winners[g.id]) return go(i+1);
+    for (const t of sides(g,w)) { w[g.id] = t; go(i+1); }
+    delete w[g.id];
+  })(0);
+}
+// Best final score and share of remaining outcomes finishing first (ties count).
+function outlook(winners){
+  const max = PLAYERS.map(() => 0), first = PLAYERS.map(() => 0); let n = 0;
+  eachOutcome(winners, w => {
+    const s = score(w), top = Math.max(...s); n++;
+    s.forEach((v,i) => { if (v > max[i]) max[i] = v; if (v === top) first[i]++; });
+  });
+  return {max, first, n};
+}
+function bestPath(winners, player){
+  const me = PLAYERS.indexOf(player); let best = null;
+  eachOutcome(winners, w => {
+    const s = score(w), margin = s[me] - Math.max(...s.filter((_,i) => i !== me));
+    if (!best || margin > best.margin) best = {margin, winners:{...w}};
+  });
+  return best;
+}
+function standings(winners, baseline){
+  const pts = score(winners), o = outlook(baseline || winners);
+  return PLAYERS.map((name,i) => ({name, pts:pts[i], max:o.max[i], share:o.first[i]/o.n,
+    rank:1+pts.filter(v => v > pts[i]).length, tied:pts.filter(v => v === pts[i]).length > 1}))
+    .sort((a,b) => b.pts-a.pts || b.share-a.share || a.name.localeCompare(b.name));
+}
+function eliminated(winners){
+  const out = new Set();
+  for (const g of G) if (winners[g.id]) for (const t of sides(g,winners)) if (t && t !== winners[g.id]) out.add(t);
+  return out;
+}
+function parseFeed(json){
+  const out = {};
+  for (const e of json.events || []) {
+    if (!G.some(g => g.id === e.id)) continue;
+    const c = e.competitions[0], st = e.status.type;
+    const scores = {}; let winner = null;
+    for (const t of c.competitors) if (T[t.team.id]) {
+      scores[t.team.id] = Number(t.score) || 0;
+      if (st.completed && t.winner) winner = t.team.id;
+    }
+    out[e.id] = {state:st.state, completed:!!st.completed, detail:st.shortDetail || st.detail || '', date:e.date, scores, winner,
+      tv:(c.broadcasts || []).flatMap(b => b.names || []).join(', '), venue:c.venue && c.venue.fullName};
+  }
+  return out;
+}
+const finals = live => clean(Object.fromEntries(Object.entries(live).filter(([,x]) => x.winner).map(([id,x]) => [id,x.winner])));
+function leading(live){
+  const w = finals(live);
+  for (const g of G) { const x = live[g.id]; if (!x || x.state !== 'in') continue;
+    const [p,q] = Object.entries(x.scores).sort((m,n) => n[1]-m[1]);
+    if (p && q && p[1] > q[1]) w[g.id] = p[0]; }
+  return clean(w);
+}
+</script>
+
+<script id="ui">
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const logo = id => `<img class="logo" alt="" src="https://a.espncdn.com/i/teamlogos/ncaa/500/${id}.png">`;
+const pct = x => x === 0 ? '0%' : x < .01 ? '<1%' : x > .99 && x < 1 ? '>99%' : Math.round(x*100)+'%';
+let live = {}, updated = null, failed = false, picks = {}, countLive = true, open = new Set(), msg = '', timer;
+try { const c = JSON.parse(localStorage.cfpFeed); live = c.live; updated = new Date(c.at); } catch {}
+
+// Scenario picks live in the URL so a scenario can be shared: one digit per game.
+function readHash(){
+  const [view, code=''] = location.hash.slice(1).split('/');
+  if (code) { const w = {}; G.forEach((g,i) => { const s = sides(g,w), d = code[i]; if ((d === '1' || d === '2') && s[d-1]) w[g.id] = s[d-1]; }); picks = w; }
+  return ['standings','games','scenarios','picks'].includes(view) ? view : 'standings';
+}
+function scenario(){ return clean({...picks, ...finals(live)}); }
+function writeHash(){
+  const w = scenario();
+  const code = G.map(g => w[g.id] ? 1 + sides(g,w).indexOf(w[g.id]) : 0).join('');
+  history.replaceState(null,'','#scenarios/'+code);
+}
+const rank = r => (r.tied ? 'T' : '') + r.rank;
+
+function viewStandings(){
+  const done = finals(live), isLive = G.some(g => live[g.id]?.state === 'in');
+  const using = isLive && countLive ? leading(live) : done;
+  const base = score(done), rows = standings(using, done), dead = eliminated(done), n = Object.keys(done).length;
+  const wins = {}; Object.values(using).forEach(t => wins[t] = (wins[t]||0)+1);
+  return `<div class="head"><div><h2>Standings</h2><div class="note">${n} of 11 games final</div></div>
+   ${isLive ? `<label class="chk"><input type="checkbox" id="cl" data-key="cl" ${countLive?'checked':''}> Count teams leading right now</label>` : ''}</div>
+   <div class="scroll"><table><thead><tr><th class="l">Rank</th><th class="l">Player</th><th>Points</th>${isLive&&countLive?'<th>From live games</th>':''}<th class="hide-s">Best possible</th><th>Can finish first</th></tr></thead><tbody>
+   ${rows.map(r => { const o = open.has(r.name), extra = r.pts - base[PLAYERS.indexOf(r.name)];
+     return `<tr class="${r.rank===1&&r.pts?'first':''}"><td class="l rk">${rank(r)}</td><td class="l"><button class="name" data-key="p-${r.name}" data-open="${r.name}" aria-expanded="${o}">${r.name}</button></td><td class="pts">${r.pts}</td>${isLive&&countLive?`<td>${extra?'+'+extra:'0'}</td>`:''}<td class="hide-s">${r.max}</td><td class="${r.share?'':'out'}">${r.share?pct(r.share):'Out'}</td></tr>
+     ${o?`<tr class="detail"><td colspan="6"><div class="chips">${TEAMS.map((t,c)=>({t,v:PICKS[r.name][c]})).sort((a,b)=>b.v-a.v).map(({t,v})=>`<span class="chip ${dead.has(t.id)?'dead':''}">${logo(t.id)}${t.name} <b>${v}</b>${wins[t.id]?` × ${wins[t.id]} = ${v*wins[t.id]}`:dead.has(t.id)?' out':''}</span>`).join('')}</div></td></tr>`:''}`; }).join('')}
+   </tbody></table></div>
+   <p class="note">Points are a player's rank for a team times that team's playoff wins. A first-round bye doesn't count as a win. “Can finish first” is the share of all remaining results where the player wins or ties, with every game treated as a coin flip. It updates when a game goes final.</p>`;
+}
+function feeder(s){ const g = G.find(x => x.id === s.w), w = sides(g,finals(live)); return w[0]&&w[1] ? `${T[w[0]].name} / ${T[w[1]].name} winner` : `${g.label} winner`; }
+function viewGames(){
+  const done = finals(live);
+  return ROUNDS.map((name,r) => `<section class="round"><h2>${name}</h2><div class="games">${
+    G.filter(g => g.r === r).sort((a,b) => (live[a.id]?.date||a.date).localeCompare(live[b.id]?.date||b.date)).map(g => {
+      const x = live[g.id] || {}, d = new Date(x.date||g.date), w = done[g.id], ss = sides(g,done), on = x.state === 'in';
+      const when = w ? 'Final' : on ? `<span class="livetxt">Live, ${esc(x.detail)}</span>` : x.state === 'post' ? esc(x.detail) :
+        esc(d.toLocaleDateString([], {weekday:'short',month:'short',day:'numeric'})+', '+d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit',timeZoneName:'short'}));
+      return `<article class="game"><div class="meta"><span>${when}</span><span>${r===1||r===2?g.label:''}</span></div>${[g.a,g.b].map((s,i) => { const t = ss[i];
+        return t ? `<div class="side ${w?(w===t?'won':'lost'):''}"><span class="seed">${T[t].seed}</span>${logo(t)}<span>${T[t].name}</span>${on||x.state==='post'?`<span class="sc">${x.scores?.[t]??''}</span>`:''}</div>` : `<div class="side tbd"><span class="seed"></span>${esc(feeder(s))}</div>`; }).join('')}
+        <div class="foot">${esc(x.venue||g.venue)} · ${esc(x.tv||g.tv)}</div></article>`; }).join('')}</div></section>`).join('');
+}
+function viewScenarios(){
+  const done = finals(live), w = scenario(), rows = standings(w), n = Object.keys(w).length;
+  const top = rows.filter(r => r.rank === 1).map(r => r.name);
+  const head = n === 11 ? `${top.join(' and ')} ${top.length>1?'tie for first':'wins the pool'}` : n ? `${n} of 11 games decided` : 'Pick a winner to start';
+  return `<h2>Scenarios</h2><p class="note" style="margin:5px 0 14px">Click a team to send it through. Click it again to undo. Final games are locked in.</p>
+  <div class="tools"><select class="btn" id="path" data-key="path" aria-label="Show a way for a player to win"><option value="">Show how a player wins…</option>${PLAYERS.map(p=>`<option>${p}</option>`).join('')}</select>
+  <button class="btn" data-act="chalk" data-key="chalk">Higher seeds win</button><button class="btn" data-act="random" data-key="random">Random</button><button class="btn" data-act="clear" data-key="clear">Clear</button><button class="btn" data-act="share" data-key="share">Copy link</button>
+  <span class="note" id="msg" role="status">${esc(msg)}</span></div>
+  <div class="scen"><div class="bracket">${ROUNDS.map((name,r) => `<h3 style="grid-column:${r+1};grid-row:1">${name}</h3>${G.filter(g=>g.r===r).map(g => { const ss = sides(g,w), lock = !!done[g.id];
+    return `<div class="slot" role="group" aria-label="${g.label}" style="grid-column:${r+1};grid-row:${g.row+1}/span ${[1,1,2,4][r]}"><div class="lab">${lock?'Final':r===3?'Las Vegas':r?g.label:live[g.id]?.state==='in'?'<span class="livetxt">Live now</span>':'&nbsp;'}</div>${ss.map((t,i) => t ?
+      `<button class="pick ${w[g.id]&&w[g.id]!==t?'lostp':''}" data-key="${g.id}-${i}" data-game="${g.id}" data-team="${t}" aria-pressed="${w[g.id]===t}" ${lock?'disabled':''}>${logo(t)}<span>${T[t].name}</span><span class="seed">${T[t].seed}</span></button>` :
+      `<button class="pick tbd" disabled>To be picked</button>`).join('')}</div>`; }).join('')}`).join('')}</div>
+  <section class="side-table" aria-live="polite"><h2>${esc(head)}</h2><p class="note">Pool scores from final games plus your picks</p><table><thead><tr><th class="l">Rank</th><th class="l">Player</th><th>Points</th><th>${n===11?'Behind':'Can finish first'}</th></tr></thead><tbody>
+  ${rows.map(r=>`<tr class="${r.rank===1&&r.pts?'first':''}"><td class="l rk">${rank(r)}</td><td class="l">${r.name}</td><td class="pts">${r.pts}</td><td class="${r.share?'':'out'}">${n===11?(rows[0].pts-r.pts||'–'):r.share?pct(r.share):'Out'}</td></tr>`).join('')}</tbody></table></section></div>`;
+}
+function viewPicks(){
+  const dead = eliminated(finals(live));
+  return `<div class="head"><div><h2>All picks</h2><div class="note">12 means most expected wins, 1 means fewest. Eliminated teams are dimmed.</div></div></div><div class="scroll"><table class="picks"><thead><tr><th class="l">Player</th>${TEAMS.map(t=>`<th class="${dead.has(t.id)?'dead':''}">${logo(t.id)}${t.name}</th>`).join('')}</tr></thead><tbody>${PLAYERS.map(p=>`<tr><td class="l">${p}</td>${PICKS[p].map((v,c)=>`<td class="${dead.has(TEAMS[c].id)?'dead':''}">${v===12?'<span class="top12">12</span>':v}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+let last = '';
+function render(){
+  const view = location.hash.slice(1).split('/')[0] || 'standings';
+  const html = ({games:viewGames,scenarios:viewScenarios,picks:viewPicks}[view] || viewStandings)();
+  document.querySelectorAll('nav a').forEach(a => a.hash === '#'+view || (a.hash === '#standings' && !['games','scenarios','picks'].includes(view)) ? a.setAttribute('aria-current','page') : a.removeAttribute('aria-current'));
+  if (html !== last) {
+    const key = document.activeElement?.dataset?.key, x = $('.scroll')?.scrollLeft;
+    $('#app').innerHTML = last = html;
+    if (key) document.querySelector(`[data-key="${CSS.escape(key)}"]`)?.focus({preventScroll:true});
+    if (x && $('.scroll')) $('.scroll').scrollLeft = x;
+  }
+  const at = updated && updated.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
+  $('#status').className = failed ? 'bad' : '';
+  $('#status').innerHTML = `<span>${failed ? `Can't reach the score feed. ${at ? 'Showing scores from '+updated.toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+'.' : 'Showing the schedule only.'}` : at ? 'Scores updated '+at : 'Loading scores…'}</span><button class="btn" id="refresh">Refresh</button>`;
+}
+async function refresh(){
+  clearTimeout(timer);
+  try {
+    const r = await fetch(FEED, {cache:'no-store', signal:AbortSignal.timeout(15000)});
+    if (!r.ok) throw new Error(r.status);
+    const next = parseFeed(await r.json());
+    if (!Object.keys(next).length) throw new Error('no playoff games in feed');
+    live = {...live, ...next}; updated = new Date(); failed = false;
+    try { localStorage.cfpFeed = JSON.stringify({live, at:updated}); } catch {}
+  } catch (e) { console.warn('Score feed:', e); failed = true; }
+  render();
+  // Every 30 seconds around a game, otherwise every 5 minutes.
+  const now = Date.now(), soon = G.some(g => { const x = live[g.id], t = +new Date(x?.date||g.date); return x?.state === 'in' || (!x?.completed && now > t-6e5 && now < t+216e5); });
+  timer = setTimeout(refresh, soon || failed ? 30000 : 300000);
+}
+function setPicks(w, m=''){ picks = w; msg = m; writeHash(); render(); }
+function fill(choose){ const w = {...finals(live)}; for (const g of G) if (!w[g.id]) w[g.id] = choose(sides(g,w)); return w; }
+
+document.addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.id === 'refresh') return refresh();
+  if (b.dataset.open) { open.has(b.dataset.open) ? open.delete(b.dataset.open) : open.add(b.dataset.open); return render(); }
+  if (b.dataset.game) { const w = scenario(), g = b.dataset.game; if (w[g] === b.dataset.team) delete w[g]; else w[g] = b.dataset.team; return setPicks(clean(w)); }
+  const act = b.dataset.act;
+  if (act === 'chalk') setPicks(fill(s => T[s[0]].seed < T[s[1]].seed ? s[0] : s[1]));
+  if (act === 'random') setPicks(fill(s => s[Math.random() < .5 ? 0 : 1]));
+  if (act === 'clear') setPicks({});
+  if (act === 'share') { writeHash(); try { await navigator.clipboard.writeText(location.href); msg = 'Link copied'; } catch { msg = 'Copy the link from the address bar'; } render(); }
+});
+document.addEventListener('change', e => {
+  if (e.target.id === 'cl') { countLive = e.target.checked; render(); }
+  if (e.target.id === 'path' && e.target.value) {
+    const p = e.target.value, b = bestPath(finals(live), p);
+    setPicks(b.winners, b.margin > 0 ? `${p}'s best result: wins by ${b.margin}` : b.margin === 0 ? `${p}'s best result: a tie for first` : `${p} can't finish first. Closest result: ${-b.margin} back`);
+  }
+});
+addEventListener('hashchange', () => { readHash(); msg = ''; render(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+document.querySelector('nav').addEventListener('click', e => { if (e.target.hash === '#scenarios') { e.preventDefault(); writeHash(); msg = ''; render(); } });
+readHash(); render(); refresh();
+</script>
+</body>
+</html>

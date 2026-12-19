@@ -352,8 +352,21 @@ function render(){
   $('#status').className = failed ? 'bad' : '';
   $('#status').innerHTML = `<span>${failed ? `Can't reach the score feed. ${at ? 'Showing scores from '+updated.toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+'.' : 'Showing the schedule only.'}` : at ? 'Scores updated '+at : 'Loading scores…'}</span><button class="btn" id="refresh">Refresh</button>`;
 }
+// An open page keeps running the code it loaded with, so load a newer version when one is
+// published. Scenario picks are in the URL and survive. Tries each version only once.
+async function updateApp(){
+  if (!location.protocol.startsWith('http')) return;
+  try {
+    const r = await fetch(location.pathname, {method:'HEAD', cache:'no-store', signal:AbortSignal.timeout(8000)});
+    const latest = r.ok && r.headers.get('last-modified');
+    if (latest && Date.parse(latest) > Date.parse(document.lastModified) && sessionStorage.cfpVersion !== latest) {
+      sessionStorage.cfpVersion = latest; location.reload();
+    }
+  } catch (e) { console.warn('Version check:', e); }
+}
 async function refresh(){
-  clearTimeout(timer);
+  clearTimeout(timer); updateApp();
+  const btn = $('#refresh'); if (btn) { btn.disabled = true; btn.textContent = 'Refreshing…'; }
   try {
     const r = await fetch(FEED, {cache:'no-store', signal:AbortSignal.timeout(15000)});
     if (!r.ok) throw new Error(r.status);

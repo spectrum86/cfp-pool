@@ -69,12 +69,13 @@ tr.first td.pts,tr.first td.rk{color:var(--gold)}
 .bracket h3{color:var(--muted)}
 .slot{align-self:center;min-width:0}
 .slot .lab{font-size:13px;color:var(--muted);margin-bottom:4px}
-.pick{display:flex;align-items:center;gap:8px;width:100%;min-height:42px;background:var(--panel);border:1px solid var(--line);padding:6px 8px;text-align:left;font-size:15px;line-height:1.15}
+.pick{display:flex;align-items:center;gap:8px;width:100%;min-height:48px;background:var(--panel);border:1px solid var(--line);padding:6px 8px;text-align:left;font-size:15px;line-height:1.15}
 .pick:first-of-type{border-radius:7px 7px 0 0;border-bottom:0}
 .pick:last-of-type{border-radius:0 0 7px 7px}
 .pick:not(:disabled):hover{background:var(--raise)}
 .pick[aria-pressed=true]{background:var(--gold);color:var(--ink);font-weight:600}
-.pick .seed{margin-left:auto;font-size:13px;opacity:.8}
+.pick small{display:block;font-size:12.5px;font-weight:400;opacity:.85;margin-top:2px}
+.pick .wp{margin-left:auto;font-variant-numeric:tabular-nums}
 .pick:disabled{cursor:default}
 .pick.lostp{color:var(--muted)}
 .side-table{position:sticky;top:66px;background:var(--panel);border-radius:9px;padding:14px 6px 6px}
@@ -92,10 +93,10 @@ tr.first td.pts,tr.first td.rk{color:var(--gold)}
 .top12{background:var(--gold);color:var(--ink);font-weight:600;border-radius:5px;padding:2px 10px}
 label.chk{display:flex;gap:8px;align-items:center}
 input[type=checkbox]{accent-color:var(--gold);width:17px;height:17px}
-@media(max-width:1020px){.scen{grid-template-columns:minmax(0,1fr)}.side-table{position:static}}
+@media(max-width:1180px){.scen{grid-template-columns:minmax(0,1fr)}.side-table{position:static}}
+@media(max-width:860px){.bracket{display:block}.bracket h3{margin:20px 0 8px}.slot{margin-bottom:12px}}
 @media(max-width:700px){
  .wrap{padding:0 14px}h1{font-size:28px}
- .bracket{display:block}.bracket h3{margin:20px 0 8px}.slot{margin-bottom:12px}
  th,td{padding:8px 7px}.hide-s{display:none}
 }
 </style>
@@ -318,16 +319,16 @@ function viewGames(){
         <div class="foot">${q!==null?'Percentages are chances to win<br>':''}${esc(x.venue||g.venue)} · ${esc(x.tv||g.tv)}</div></article>`; }).join('')}</div></section>`).join('');
 }
 function viewScenarios(){
-  const done = finals(live), w = scenario(), rows = standings(w, w, chances(live, ratings)), n = Object.keys(w).length;
+  const done = finals(live), w = scenario(), chance = chances(live, ratings), rows = standings(w, w, chance), n = Object.keys(w).length;
   const top = rows.filter(r => r.rank === 1).map(r => r.name);
   const head = n === 11 ? `${top.join(' and ')} ${top.length>1?'tie for first':'wins the pool'}` : n ? `${n} of 11 games decided` : 'Pick a winner to start';
-  return `<h2>Scenarios</h2><p class="note" style="margin:5px 0 14px">Click a team to send it through. Click it again to undo. Final games are locked in.</p>
+  return `<h2>Scenarios</h2><p class="note" style="margin:5px 0 14px">Click a team to send it through. Click it again to undo. Percentages are each team's chance to win that matchup. Final games are locked in.</p>
   <div class="tools"><select class="btn" id="path" data-key="path" aria-label="Show a way for a player to win"><option value="">Show how a player wins…</option>${PLAYERS.map(p=>`<option>${p}</option>`).join('')}</select>
   <button class="btn" data-act="chalk" data-key="chalk">Higher seeds win</button><button class="btn" data-act="random" data-key="random">Random</button><button class="btn" data-act="clear" data-key="clear">Clear</button><button class="btn" data-act="share" data-key="share">Copy link</button>
   <span class="note" id="msg" role="status">${esc(msg)}</span></div>
-  <div class="scen"><div class="bracket">${ROUNDS.map((name,r) => `<h3 style="grid-column:${r+1};grid-row:1">${name}</h3>${G.filter(g=>g.r===r).map(g => { const ss = sides(g,w), lock = !!done[g.id];
+  <div class="scen"><div class="bracket">${ROUNDS.map((name,r) => `<h3 style="grid-column:${r+1};grid-row:1">${name}</h3>${G.filter(g=>g.r===r).map(g => { const ss = sides(g,w), lock = !!done[g.id], q = !lock && ss[0] && ss[1] ? chance(g, ...ss) : null;
     return `<div class="slot" role="group" aria-label="${g.label}" style="grid-column:${r+1};grid-row:${g.row+1}/span ${[1,1,2,4][r]}"><div class="lab">${lock?'Final':r===3?'Las Vegas':r?g.label:live[g.id]?.state==='in'?'<span class="livetxt">Live now</span>':'&nbsp;'}</div>${ss.map((t,i) => t ?
-      `<button class="pick ${w[g.id]&&w[g.id]!==t?'lostp':''}" data-key="${g.id}-${i}" data-game="${g.id}" data-team="${t}" aria-pressed="${w[g.id]===t}" ${lock?'disabled':''}>${logo(t)}<span>${T[t].name}</span><span class="seed">${T[t].seed}</span></button>` :
+      `<button class="pick ${w[g.id]&&w[g.id]!==t?'lostp':''}" data-key="${g.id}-${i}" data-game="${g.id}" data-team="${t}" aria-pressed="${w[g.id]===t}" ${lock?'disabled':''}>${logo(t)}<span>${T[t].name}<small>Seed ${T[t].seed}</small></span>${q!==null?`<span class="wp">${pct(i?1-q:q)}</span>`:''}</button>` :
       `<button class="pick tbd" disabled>To be picked</button>`).join('')}</div>`; }).join('')}`).join('')}</div>
   <section class="side-table" aria-live="polite"><h2>${esc(head)}</h2><p class="note">Pool scores from final games plus your picks</p><table><thead><tr><th class="l">Rank</th><th class="l">Player</th><th>Points</th><th>${n===11?'Behind':'Can finish first'}</th></tr></thead><tbody>
   ${rows.map(r=>`<tr class="${r.rank===1&&r.pts?'first':''}"><td class="l rk">${rank(r)}</td><td class="l">${r.name}</td><td class="pts">${r.pts}</td><td class="${r.share?'':'out'}">${n===11?(rows[0].pts-r.pts||'–'):r.share?pct(r.share):'Out'}</td></tr>`).join('')}</tbody></table></section></div>`;

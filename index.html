@@ -60,6 +60,7 @@ tr.first td.pts,tr.first td.rk{color:var(--gold)}
 .side{display:flex;align-items:center;gap:9px;padding:4px 0;min-height:36px}
 .side .seed{color:var(--muted);font-size:14px;width:17px;text-align:right;flex:none}
 .side .sc{margin-left:auto;font:700 24px/1 var(--display);font-variant-numeric:tabular-nums}
+.side .wp{margin-left:auto;color:var(--muted);font-variant-numeric:tabular-nums;font-size:15px}.side .sc+.wp{margin-left:4px;width:42px;text-align:right}
 .side.lost{color:var(--muted)}.side.won{font-weight:600}
 .tbd{color:var(--muted)}
 .foot{font-size:14px;color:var(--muted);margin-top:8px;border-top:1px solid var(--line);padding-top:8px}
@@ -143,6 +144,7 @@ const G = [
 ];
 const FEED = 'https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard?seasontype=3&week=999&dates=2026&groups=80&limit=200';
 const SUMMARY = 'https://site.api.espn.com/apis/site/v2/sports/football/college-football/summary?event=';
+const RATINGS = 'https://sports.core.api.espn.com/v2/sports/football/leagues/college-football/seasons/2026/powerindex?limit=200';
 
 // ---------- Pool logic. `winners` maps game id -> winning team id. ----------
 const sideOf = (s,winners) => typeof s === 'string' ? s : winners[s.w] || null;
@@ -161,26 +163,28 @@ function score(winners){
   }
   return pts;
 }
-function eachOutcome(winners, fn){
+// Calls fn(winners, probability) for every way the open games can go.
+// `chance(game, a, b)` is the probability that a beats b.
+function eachOutcome(winners, fn, chance = () => .5){
   const w = {...winners};
-  (function go(i){
-    if (i === G.length) return fn(w);
+  (function go(i, p){
+    if (i === G.length) return fn(w, p);
     const g = G[i];
-    if (winners[g.id]) return go(i+1);
-    for (const t of sides(g,w)) { w[g.id] = t; go(i+1); }
+    if (winners[g.id]) return go(i+1, p);
+    const [a,b] = sides(g,w), q = chance(g,a,b);
+    w[g.id] = a; go(i+1, p*q);
+    w[g.id] = b; go(i+1, p*(1-q));
     delete w[g.id];
-  })(0);
+  })(0, 1);
 }
-// Best final score and chance of finishing first (ties count). `odds` maps a live
-// game id to {team id: win probability}; every other open game is 50/50.
-function outlook(winners, odds={}){
-  const open = G.filter(g => !winners[g.id] && odds[g.id]);
-  const max = PLAYERS.map(() => 0), first = PLAYERS.map(() => 0), alive = PLAYERS.map(() => false); let n = 0, total = 0;
-  eachOutcome(winners, w => {
-    const s = score(w), top = Math.max(...s), p = open.reduce((a,g) => a * odds[g.id][w[g.id]], 1); n++; total += p;
-    s.forEach((v,i) => { if (v > max[i]) max[i] = v; if (v === top) { first[i] += p; alive[i] = true; } });
-  });
-  return {max, first, alive, n, share:first.map(v => v/total)};
+// Best final score and chance of finishing first (ties count).
+function outlook(winners, chance){
+  const max = PLAYERS.map(() => 0), share = PLAYERS.map(() => 0), alive = PLAYERS.map(() => false); let n = 0;
+  eachOutcome(winners, (w,p) => {
+    const s = score(w), top = Math.max(...s); n++;
+    s.forEach((v,i) => { if (v > max[i]) max[i] = v; if (v === top) { share[i] += p; alive[i] = true; } });
+  }, chance);
+  return {max, share, alive, n};
 }
 function bestPath(winners, player){
   const me = PLAYERS.indexOf(player); let best = null;
@@ -190,8 +194,8 @@ function bestPath(winners, player){
   });
   return best;
 }
-function standings(winners, baseline, odds){
-  const pts = score(winners), o = outlook(baseline || winners, odds);
+function standings(winners, baseline, chance){
+  const pts = score(winners), o = outlook(baseline || winners, chance);
   return PLAYERS.map((name,i) => ({name, pts:pts[i], max:o.max[i], share:o.alive[i] ? o.share[i] : 0,
     rank:1+pts.filter(v => v > pts[i]).length, tied:pts.filter(v => v === pts[i]).length > 1}))
     .sort((a,b) => b.pts-a.pts || b.share-a.share || a.name.localeCompare(b.name));
@@ -201,13 +205,37 @@ function eliminated(winners){
   for (const g of G) if (winners[g.id]) for (const t of sides(g,winners)) if (t && t !== winners[g.id]) out.add(t);
   return out;
 }
-// Live win probabilities, kept off 0 and 1 because the game isn't over yet.
-function liveOdds(live){
+// ESPN's Football Power Index: points better than an average team on a neutral field.
+// This copy is from Dec 18, 2026 and is replaced by the current ratings when they load.
+const FPI = {61:30.7,87:28.0,251:24.4,2390:24.0,154:21.4,84:21.0,254:19.8,2633:18.9,2641:17.7,2294:17.3,252:16.7,68:9.2};
+// Points of uncertainty in one game, and of home advantage. Chosen to match ESPN's own game forecasts.
+const SPREAD = 14.5, HOME = 2.5;
+function normal(z){ // standard normal CDF (Abramowitz & Stegun 26.2.17)
+  const t = 1/(1+.2316419*Math.abs(z));
+  const q = Math.exp(-z*z/2)/Math.sqrt(2*Math.PI)*t*(.319381530+t*(-.356563782+t*(1.781477937+t*(-1.821255978+t*1.330274429))));
+  return z > 0 ? 1-q : q;
+}
+// Win probability source, best first: live play, betting odds, team ratings.
+// First-round games are at side a's stadium; later rounds are at neutral sites.
+function chances(live, ratings = FPI){
+  return (g,a,b) => {
+    const x = live[g.id], p = (x?.state === 'in' && x.prob?.[a]) ?? false, line = x?.line;
+    const q = typeof p === 'number' && b in x.prob ? p : line && a in line && b in line ? line[a]
+      : normal((ratings[a]-ratings[b]+(g.r ? 0 : HOME))/SPREAD);
+    return Math.min(.999, Math.max(.001, q)); // never certain until the game is final
+  };
+}
+// American moneylines to a win probability for the home team, with the bookmaker's margin removed.
+function fromMoneyline(home, away){
+  const f = o => { const v = /^even$/i.test(o) ? 100 : Number(o); return Math.abs(v) >= 100 ? (v > 0 ? 100/(v+100) : -v/(100-v)) : NaN; };
+  const h = f(home), a = f(away);
+  return h+a > 0 ? h/(h+a) : null;
+}
+function parseRatings(json){
   const out = {};
-  for (const g of G) { const x = live[g.id]; if (x?.state !== 'in' || !x.prob) continue;
-    const [[a,p],[b]] = Object.entries(x.prob), q = Math.min(.999, Math.max(.001, p));
-    out[g.id] = {[a]:q, [b]:1-q}; }
-  return out;
+  for (const i of json.items || []) { const id = i.team.$ref.match(/teams\/(\d+)/)?.[1], v = i.predictives?.find(p => p.name === 'fpi')?.value;
+    if (T[id] && typeof v === 'number') out[id] = v; }
+  return TEAMS.every(t => t.id in out) ? out : null;
 }
 function parseFeed(json, prev={}){
   const out = {};
@@ -223,7 +251,9 @@ function parseFeed(json, prev={}){
     const hp = c.situation?.lastPlay?.probability?.homeWinPercentage;
     const side = h => c.competitors.find(t => t.homeAway === h)?.team.id;
     const prob = typeof hp === 'number' && T[side('home')] && T[side('away')] ? {[side('home')]:hp, [side('away')]:1-hp} : prev[e.id]?.prob || null;
-    out[e.id] = {prob, home:side('home'), away:side('away'), state:st.state, completed:!!st.completed, detail:st.shortDetail || st.detail || '', date:e.date, scores, winner,
+    const ml = c.odds?.find(o => o?.moneyline)?.moneyline, lp = ml && st.state === 'pre' ? fromMoneyline(ml.home?.close?.odds, ml.away?.close?.odds) : null;
+    const line = lp && T[side('home')] && T[side('away')] ? {[side('home')]:lp, [side('away')]:1-lp} : prev[e.id]?.line || null;
+    out[e.id] = {line, prob, home:side('home'), away:side('away'), state:st.state, completed:!!st.completed, detail:st.shortDetail || st.detail || '', date:e.date, scores, winner,
       tv:(c.broadcasts || []).flatMap(b => b.names || []).join(', '), venue:c.venue && c.venue.fullName};
   }
   return out;
@@ -243,8 +273,8 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const logo = id => `<img class="logo" alt="" src="https://a.espncdn.com/i/teamlogos/ncaa/500/${id}.png">`;
 const pct = x => x === 0 ? '0%' : x < .01 ? '<1%' : x > .99 && x < 1 ? '>99%' : Math.round(x*100)+'%';
-let live = {}, updated = null, failed = false, picks = {}, countLive = true, open = new Set(), msg = '', timer;
-try { const c = JSON.parse(localStorage.cfpFeed); live = c.live; updated = new Date(c.at); } catch {}
+let ratings = FPI, ratingsAt = 0, live = {}, updated = null, failed = false, picks = {}, countLive = true, open = new Set(), msg = '', timer;
+try { const c = JSON.parse(localStorage.cfpFeed); live = c.live; updated = new Date(c.at); if (c.ratings) ratings = c.ratings; } catch {}
 
 // Scenario picks live in the URL so a scenario can be shared: one digit per game.
 function readHash(){
@@ -263,7 +293,7 @@ const rank = r => (r.tied ? 'T' : '') + r.rank;
 function viewStandings(){
   const done = finals(live), isLive = G.some(g => live[g.id]?.state === 'in');
   const using = isLive && countLive ? leading(live) : done;
-  const base = score(done), odds = liveOdds(live), rows = standings(using, done, odds), dead = eliminated(done), n = Object.keys(done).length;
+  const base = score(done), rows = standings(using, done, chances(live, ratings)), dead = eliminated(done), n = Object.keys(done).length;
   const wins = {}; Object.values(using).forEach(t => wins[t] = (wins[t]||0)+1);
   return `<div class="head"><div><h2>Standings</h2><div class="note">${n} of 11 games final</div></div>
    ${isLive ? `<label class="chk"><input type="checkbox" id="cl" data-key="cl" ${countLive?'checked':''}> Count teams leading right now</label>` : ''}</div>
@@ -272,22 +302,23 @@ function viewStandings(){
      return `<tr class="${r.rank===1&&r.pts?'first':''}"><td class="l rk">${rank(r)}</td><td class="l"><button class="name" data-key="p-${r.name}" data-open="${r.name}" aria-expanded="${o}">${r.name}</button></td><td class="pts">${r.pts}</td>${isLive&&countLive?`<td>${extra?'+'+extra:'0'}</td>`:''}<td class="hide-s">${r.max}</td><td class="${r.share?'':'out'}">${r.share?pct(r.share):'Out'}</td></tr>
      ${o?`<tr class="detail"><td colspan="6"><div class="chips">${TEAMS.map((t,c)=>({t,v:PICKS[r.name][c]})).sort((a,b)=>b.v-a.v).map(({t,v})=>`<span class="chip ${dead.has(t.id)?'dead':''}">${logo(t.id)}${t.name} <b>${v}</b>${wins[t.id]?` × ${wins[t.id]} = ${v*wins[t.id]}`:dead.has(t.id)?' out':''}</span>`).join('')}</div></td></tr>`:''}`; }).join('')}
    </tbody></table></div>
-   <p class="note">Points are a player's rank for a team times that team's playoff wins. A first-round bye doesn't count as a win. “Can finish first” is the chance of winning or tying for first. Games being played use ESPN's live win probability${Object.values(odds).map(o => { const [t,p] = Object.entries(o).sort((a,b) => b[1]-a[1])[0]; return ` (${T[t].name} ${pct(p)} right now)`; }).join('')}. Games that haven't started count as 50/50.</p>`;
+   <p class="note">Points are a player's rank for a team times that team's playoff wins. A first-round bye doesn't count as a win. “Can finish first” is the chance of winning or tying for first. It uses ESPN's live win probability for games in progress, DraftKings betting odds for games with both teams set, and ESPN's team ratings for later matchups.</p>`;
 }
 function feeder(s){ const g = G.find(x => x.id === s.w), w = sides(g,finals(live)); return w[0]&&w[1] ? `${T[w[0]].name} / ${T[w[1]].name} winner` : `${g.label} winner`; }
 function viewGames(){
   const done = finals(live);
   return ROUNDS.map((name,r) => `<section class="round"><h2>${name}</h2><div class="games">${
     G.filter(g => g.r === r).sort((a,b) => (live[a.id]?.date||a.date).localeCompare(live[b.id]?.date||b.date)).map(g => {
-      const x = live[g.id] || {}, d = new Date(x.date||g.date), w = done[g.id], ss = sides(g,done), on = x.state === 'in';
+      const x = live[g.id] || {}, d = new Date(x.date||g.date), w = done[g.id], ss = sides(g,done), on = x.state === 'in', post = x.state === 'post';
+      const q = !w && !post && ss[0] && ss[1] ? chances(live, ratings)(g, ...ss) : null;
       const when = w ? 'Final' : on ? `<span class="livetxt">Live, ${esc(x.detail)}</span>` : x.state === 'post' ? esc(x.detail) :
         esc(d.toLocaleDateString([], {weekday:'short',month:'short',day:'numeric'})+', '+d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit',timeZoneName:'short'}));
       return `<article class="game"><div class="meta"><span>${when}</span><span>${r===1||r===2?g.label:''}</span></div>${[g.a,g.b].map((s,i) => { const t = ss[i];
-        return t ? `<div class="side ${w?(w===t?'won':'lost'):''}"><span class="seed">${T[t].seed}</span>${logo(t)}<span>${T[t].name}</span>${on||x.state==='post'?`<span class="sc">${x.scores?.[t]??''}</span>`:''}</div>` : `<div class="side tbd"><span class="seed"></span>${esc(feeder(s))}</div>`; }).join('')}
-        <div class="foot">${esc(x.venue||g.venue)} · ${esc(x.tv||g.tv)}</div></article>`; }).join('')}</div></section>`).join('');
+        return t ? `<div class="side ${w?(w===t?'won':'lost'):''}"><span class="seed">${T[t].seed}</span>${logo(t)}<span>${T[t].name}</span>${on||x.state==='post'?`<span class="sc">${x.scores?.[t]??''}</span>`:''}${q!==null?`<span class="wp">${pct(i?1-q:q)}</span>`:''}</div>` : `<div class="side tbd"><span class="seed"></span>${esc(feeder(s))}</div>`; }).join('')}
+        <div class="foot">${q!==null?'Percentages are chances to win<br>':''}${esc(x.venue||g.venue)} · ${esc(x.tv||g.tv)}</div></article>`; }).join('')}</div></section>`).join('');
 }
 function viewScenarios(){
-  const done = finals(live), w = scenario(), rows = standings(w, w, liveOdds(live)), n = Object.keys(w).length;
+  const done = finals(live), w = scenario(), rows = standings(w, w, chances(live, ratings)), n = Object.keys(w).length;
   const top = rows.filter(r => r.rank === 1).map(r => r.name);
   const head = n === 11 ? `${top.join(' and ')} ${top.length>1?'tie for first':'wins the pool'}` : n ? `${n} of 11 games decided` : 'Pick a winner to start';
   return `<h2>Scenarios</h2><p class="note" style="margin:5px 0 14px">Click a team to send it through. Click it again to undo. Final games are locked in.</p>
@@ -335,8 +366,12 @@ async function refresh(){
         if (typeof p === 'number' && T[x.home] && T[x.away]) x.prob = {[x.home]:p, [x.away]:1-p};
       } catch (e) { console.warn('Win probability:', e); }
     }));
+    if (Date.now() - ratingsAt > 6*36e5) try {
+      const x = parseRatings(await (await fetch(RATINGS, {signal:AbortSignal.timeout(8000)})).json());
+      if (x) { ratings = x; ratingsAt = Date.now(); }
+    } catch (e) { console.warn('Team ratings:', e); }
     live = {...live, ...next}; updated = new Date(); failed = false;
-    try { localStorage.cfpFeed = JSON.stringify({live, at:updated}); } catch {}
+    try { localStorage.cfpFeed = JSON.stringify({live, ratings, at:updated}); } catch {}
   } catch (e) { console.warn('Score feed:', e); failed = true; }
   render();
   // Every 30 seconds around a game, otherwise every 5 minutes.

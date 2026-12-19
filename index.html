@@ -333,7 +333,7 @@ function writeHash(){
 }
 const rank = r => (r.tied ? 'T' : '') + r.rank;
 
-// Compact score and situation for each game in progress, shown on Standings and Scenarios.
+// Compact score and situation for each game in progress, shown on every page except Games, which has its own cards.
 function liveStrip(){
   const done = finals(live), chance = chances(live, ratings);
   const on = G.filter(g => live[g.id]?.state === 'in' && sides(g,done).every(Boolean));
@@ -396,7 +396,7 @@ function viewScenarios(){
 }
 function viewPicks(){
   const dead = eliminated(finals(live));
-  return `<div class="head"><div><h2>All picks</h2><div class="note">12 means most expected wins, 1 means fewest. Eliminated teams are dimmed.</div></div></div><div class="scroll"><table class="picks"><thead><tr><th class="l">Player</th>${TEAMS.map(t=>`<th class="${dead.has(t.id)?'dead':''}">${logo(t.id)}${t.name}</th>`).join('')}</tr></thead><tbody>${PLAYERS.map(p=>`<tr><td class="l">${p}</td>${PICKS[p].map((v,c)=>`<td class="${dead.has(TEAMS[c].id)?'dead':''}">${v===12?'<span class="top12">12</span>':v}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  return `<div class="head"><div><h2>All picks</h2><div class="note">12 means most expected wins, 1 means fewest. Eliminated teams are dimmed.</div></div></div>${liveStrip()}<div class="scroll"><table class="picks"><thead><tr><th class="l">Player</th>${TEAMS.map(t=>`<th class="${dead.has(t.id)?'dead':''}">${logo(t.id)}${t.name}</th>`).join('')}</tr></thead><tbody>${PLAYERS.map(p=>`<tr><td class="l">${p}</td>${PICKS[p].map((v,c)=>`<td class="${dead.has(TEAMS[c].id)?'dead':''}">${v===12?'<span class="top12">12</span>':v}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 let last = '';
 function render(){

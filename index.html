@@ -172,6 +172,25 @@ function score(winners){
   }
   return pts;
 }
+// Pool tiebreakers: higher rank given to the national champion, then to the runner-up.
+function finalists(winners){
+  const g = G.at(-1), c = winners[g.id];
+  return c ? [c, sides(g,winners).find(t => t !== c)].map(id => TEAMS.findIndex(t => t.id === id)) : null;
+}
+// One number per player that sorts by points, then by the tiebreakers once there is a champion.
+function standingKeys(winners, pts = score(winners)){
+  const f = finalists(winners);
+  return pts.map((v,i) => v*10000 + (f ? PICKS[PLAYERS[i]][f[0]]*100 + PICKS[PLAYERS[i]][f[1]] : 0));
+}
+// How a points tie for first was settled, or '' if there wasn't one.
+function tiebreakNote(winners){
+  const f = finalists(winners); if (!f) return '';
+  const pts = score(winners), keys = standingKeys(winners, pts), top = Math.max(...pts), level = PLAYERS.map((_,i) => i).filter(i => pts[i] === top);
+  if (level.length < 2) return '';
+  const champ = level.map(i => PICKS[PLAYERS[i]][f[0]]), best = Math.max(...champ);
+  if (level.filter(i => keys[i] === Math.max(...keys)).length > 1) return 'Still tied after both tiebreakers';
+  return champ.filter(v => v === best).length === 1 ? `Won the tiebreaker: ranked champion ${TEAMS[f[0]].name} highest` : `Won the second tiebreaker: ranked runner-up ${TEAMS[f[1]].name} highest`;
+}
 // Calls fn(winners, probability) for every way the open games can go.
 // `chance(game, a, b)` is the probability that a beats b.
 function eachOutcome(winners, fn, chance = () => .5){
@@ -186,28 +205,31 @@ function eachOutcome(winners, fn, chance = () => .5){
     delete w[g.id];
   })(0, 1);
 }
-// Best final score and chance of finishing first (ties count).
+// Best final score and chance of finishing first. Ties left after both tiebreakers count for everyone in them.
 function outlook(winners, chance){
   const max = PLAYERS.map(() => 0), share = PLAYERS.map(() => 0), alive = PLAYERS.map(() => false); let n = 0;
   eachOutcome(winners, (w,p) => {
-    const s = score(w), top = Math.max(...s); n++;
-    s.forEach((v,i) => { if (v > max[i]) max[i] = v; if (v === top) { share[i] += p; alive[i] = true; } });
+    const s = score(w), k = standingKeys(w,s), top = Math.max(...k); n++;
+    s.forEach((v,i) => { if (v > max[i]) max[i] = v; if (k[i] === top) { share[i] += p; alive[i] = true; } });
   }, chance);
   return {max, share, alive, n};
 }
+// Outcome with the biggest win (or smallest loss). margin > 0 wins, 0 ties; points is the gap to the best rival.
 function bestPath(winners, player){
   const me = PLAYERS.indexOf(player); let best = null;
   eachOutcome(winners, w => {
-    const s = score(w), margin = s[me] - Math.max(...s.filter((_,i) => i !== me));
-    if (!best || margin > best.margin) best = {margin, winners:{...w}};
+    const s = score(w), k = standingKeys(w,s);
+    let rival = -1; k.forEach((v,i) => { if (i !== me && (rival < 0 || v > k[rival])) rival = i; });
+    const margin = k[me]-k[rival];
+    if (!best || margin > best.margin) best = {margin, points:s[me]-s[rival], winners:{...w}};
   });
   return best;
 }
 function standings(winners, baseline, chance){
-  const pts = score(winners), o = outlook(baseline || winners, chance);
-  return PLAYERS.map((name,i) => ({name, pts:pts[i], max:o.max[i], share:o.alive[i] ? o.share[i] : 0,
-    rank:1+pts.filter(v => v > pts[i]).length, tied:pts.filter(v => v === pts[i]).length > 1}))
-    .sort((a,b) => b.pts-a.pts || b.share-a.share || a.name.localeCompare(b.name));
+  const pts = score(winners), keys = standingKeys(winners, pts), o = outlook(baseline || winners, chance);
+  return PLAYERS.map((name,i) => ({name, pts:pts[i], key:keys[i], max:o.max[i], share:o.alive[i] ? o.share[i] : 0,
+    rank:1+keys.filter(v => v > keys[i]).length, tied:keys.filter(v => v === keys[i]).length > 1}))
+    .sort((a,b) => b.key-a.key || b.share-a.share || a.name.localeCompare(b.name));
 }
 function eliminated(winners){
   const out = new Set();
@@ -345,14 +367,14 @@ function viewStandings(){
   const using = isLive && countLive ? leading(live) : done;
   const base = score(done), rows = standings(using, done, chances(live, ratings)), dead = eliminated(done), n = Object.keys(done).length;
   const wins = {}; Object.values(using).forEach(t => wins[t] = (wins[t]||0)+1);
-  return `<div class="head"><div><h2>Standings</h2><div class="note">${n} of 11 games final</div></div>
+  return `<div class="head"><div><h2>Standings</h2><div class="note">${n} of 11 games final${tiebreakNote(using) ? '. '+esc(tiebreakNote(using)) : ''}</div></div>
    ${isLive ? `<label class="chk"><input type="checkbox" id="cl" data-key="cl" ${countLive?'checked':''}> Count teams leading right now</label>` : ''}</div>
    ${liveStrip()}<div class="scroll"><table><thead><tr><th class="l">Rank</th><th class="l">Player</th><th>Points</th>${isLive&&countLive?'<th>From live games</th>':''}<th class="hide-s">Best possible</th><th>Can finish first</th></tr></thead><tbody>
    ${rows.map(r => { const o = open.has(r.name), extra = r.pts - base[PLAYERS.indexOf(r.name)];
      return `<tr class="${r.rank===1&&r.pts?'first':''}"><td class="l rk">${rank(r)}</td><td class="l"><button class="name" data-key="p-${r.name}" data-open="${r.name}" aria-expanded="${o}">${r.name}</button></td><td class="pts">${r.pts}</td>${isLive&&countLive?`<td>${extra?'+'+extra:'0'}</td>`:''}<td class="hide-s">${r.max}</td><td class="${r.share?'':'out'}">${r.share?pct(r.share):'Out'}</td></tr>
      ${o?`<tr class="detail"><td colspan="6"><div class="chips">${TEAMS.map((t,c)=>({t,v:PICKS[r.name][c]})).sort((a,b)=>b.v-a.v).map(({t,v})=>`<span class="chip ${dead.has(t.id)?'dead':''}">${logo(t.id)}${t.name} <b>${v}</b>${wins[t.id]?` × ${wins[t.id]} = ${v*wins[t.id]}`:dead.has(t.id)?' out':''}</span>`).join('')}</div></td></tr>`:''}`; }).join('')}
    </tbody></table></div>
-   <p class="note">Points are a player's rank for a team times that team's playoff wins. A first-round bye doesn't count as a win. “Can finish first” is the chance of winning or tying for first. It uses ESPN's live win probability for games in progress, DraftKings betting odds for games with both teams set, and ESPN's team ratings for later matchups.</p>`;
+   <p class="note">Points are a player's rank for a team times that team's playoff wins. A first-round bye doesn't count as a win. “Can finish first” is the chance of winning the pool. Ties are broken by the higher rank given to the national champion, then to the runner-up; anyone still level shares first. The chance uses ESPN's live win probability for games in progress, DraftKings betting odds for games with both teams set, and ESPN's team ratings for later matchups.</p>`;
 }
 function feeder(s){ const g = G.find(x => x.id === s.w), w = sides(g,finals(live)); return w[0]&&w[1] ? `${T[w[0]].name} / ${T[w[1]].name} winner` : `${g.label} winner`; }
 function situation(x){
@@ -391,8 +413,8 @@ function viewScenarios(){
     return `<div class="slot" role="group" aria-label="${g.label}" style="grid-column:${r+1};grid-row:${g.row+1}/span ${[1,1,2,4][r]}"><div class="lab">${lock?'Final':r===3?'Las Vegas':r?g.label:live[g.id]?.state==='in'?'<span class="livetxt">Live now</span>':'&nbsp;'}</div>${ss.map((t,i) => t ?
       `<button class="pick ${w[g.id]&&w[g.id]!==t?'lostp':''}" data-key="${g.id}-${i}" data-game="${g.id}" data-team="${t}" aria-pressed="${w[g.id]===t}" ${lock?'disabled':''}>${logo(t)}<span>${T[t].name}<small>Seed ${T[t].seed}</small></span>${q!==null?`<span class="wp">${pct(i?1-q:q)}</span>`:''}</button>` :
       `<button class="pick tbd" disabled>To be picked</button>`).join('')}</div>`; }).join('')}`).join('')}</div>
-  <section class="side-table" aria-live="polite"><h2>${esc(head)}</h2><p class="note">Pool scores from final games plus your picks</p><table><thead><tr><th class="l">Rank</th><th class="l">Player</th><th>Points</th><th>${n===11?'Behind':'Can finish first'}</th></tr></thead><tbody>
-  ${rows.map(r=>`<tr class="${r.rank===1&&r.pts?'first':''}"><td class="l rk">${rank(r)}</td><td class="l">${r.name}</td><td class="pts">${r.pts}</td><td class="${r.share?'':'out'}">${n===11?(rows[0].pts-r.pts||'–'):r.share?pct(r.share):'Out'}</td></tr>`).join('')}</tbody></table></section></div>`;
+  <section class="side-table" aria-live="polite"><h2>${esc(head)}</h2><p class="note">${esc(tiebreakNote(w) || 'Pool scores from final games plus your picks')}</p><table><thead><tr><th class="l">Rank</th><th class="l">Player</th><th>Points</th><th>${n===11?'Behind':'Can finish first'}</th></tr></thead><tbody>
+  ${rows.map(r=>`<tr class="${r.rank===1&&r.pts?'first':''}"><td class="l rk">${rank(r)}</td><td class="l">${r.name}</td><td class="pts">${r.pts}</td><td class="${r.share?'':'out'}">${n===11?(r.rank===1?'–':rows[0].pts-r.pts||'Tiebreak'):r.share?pct(r.share):'Out'}</td></tr>`).join('')}</tbody></table></section></div>`;
 }
 function viewPicks(){
   const dead = eliminated(finals(live));
@@ -473,7 +495,8 @@ document.addEventListener('change', e => {
   if (e.target.id === 'cl') { countLive = e.target.checked; render(); }
   if (e.target.id === 'path' && e.target.value) {
     const p = e.target.value, b = bestPath(finals(live), p);
-    setPicks(b.winners, b.margin > 0 ? `${p}'s best result: wins by ${b.margin}` : b.margin === 0 ? `${p}'s best result: a tie for first` : `${p} can't finish first. Closest result: ${-b.margin} back`);
+    const by = b.points ? `by ${Math.abs(b.points)}` : 'on a tiebreaker';
+    setPicks(b.winners, b.margin > 0 ? `${p}'s best result: wins ${by}` : b.margin === 0 ? `${p}'s best result: a tie for first` : `${p} can't finish first. Closest result: loses ${by}`);
   }
 });
 addEventListener('hashchange', () => { readHash(); msg = ''; render(); });

@@ -1,7 +1,7 @@
 // Run with: node test.js
 const fs = require('fs'), assert = require('assert');
 const src = fs.readFileSync(__dirname+'/index.html','utf8').match(/<script id="logic">([\s\S]*?)<\/script>/)[1];
-const L = new Function(src+';return {TEAMS,PICKS,PLAYERS,G,clean,score,outlook,bestPath,leading,finals,eliminated,eachOutcome,chances,fromMoneyline,parseRatings,normal,FPI,parseFeed,standings,boardPlay,summaryPlay,latestPlay,playText}')();
+const L = new Function(src+';return {TEAMS,PICKS,PLAYERS,G,clean,score,outlook,bestPath,leading,finals,eliminated,eachOutcome,chances,fromMoneyline,parseRatings,normal,FPI,parseFeed,standings,boardPlay,summaryPlay,latestPlay,playText,standingKeys,tiebreakNote,finalists}')();
 assert.equal(L.PLAYERS.length,16);
 for (const p of L.PLAYERS) assert.deepEqual([...L.PICKS[p]].sort((a,b)=>a-b),[1,2,3,4,5,6,7,8,9,10,11,12],p);
 const id = n => L.TEAMS.find(t=>t.name===n).id, [g1,g2,g3,g4,peach,rose,fiesta,cotton,orange,sugar,final] = L.G.map(g=>g.id);
@@ -49,4 +49,18 @@ const to=L.summaryPlay({...js,winprobability:[...js.winprobability,{homeWinPerce
 assert.equal(L.boardPlay({down:1,lastPlay:{id:'1'}}),null); assert.equal(L.boardPlay(undefined),null); assert.equal(L.summaryPlay({}),null);
 assert.equal(L.summaryPlay({winprobability:[{homeWinPercentage:.5,playId:'9'}]}).down,'');
 assert.equal(L.playText('(09:00) Shotgun #28 K.Martin rush middle for 4 yards gain to the BYU45 (#16 I.Glasker)'),'K.Martin rush middle for 4 yards gain to the BYU45');
-console.log('All checks passed'); console.table(L.PLAYERS.map((p,i)=>({p,max:o.max[i],chance:(100*mix.share[i]).toFixed(1)+'%'})));
+// Tiebreakers, checked against a separate plain comparison in all 2048 outcomes.
+let tied=0, still=0, lvl1=0, lvl2=0; const col=x=>L.TEAMS.findIndex(t=>t.id===x);
+L.eachOutcome({},w=>{
+  const s=L.score(w), champ=w[final], run=[w[orange],w[sugar]].find(x=>x!==champ), top=Math.max(...s);
+  let left=L.PLAYERS.filter((p,i)=>s[i]===top); const was=left.length;
+  for(const c of [col(champ),col(run)]){const b=Math.max(...left.map(p=>L.PICKS[p][c])); left=left.filter(p=>L.PICKS[p][c]===b); if(was>1&&c===col(champ)&&left.length===1)lvl1++;}
+  const k=L.standingKeys(w,s), m=Math.max(...k), note=L.tiebreakNote(w);
+  assert.deepEqual(L.PLAYERS.filter((p,i)=>k[i]===m),left);
+  assert.equal(note!=='',was>1); assert.equal(note==='Still tied after both tiebreakers',left.length>1);
+  if(was>1)tied++; if(left.length>1)still++;
+});
+lvl2=tied-still-lvl1;
+assert.equal(L.finalists({[g1]:'252'}),null); assert.equal(L.tiebreakNote({}),''); // no tiebreak before there is a champion
+assert(L.standings({[g1]:'252'}).filter(x=>x.pts===5).every(x=>x.tied));
+console.log('All checks passed'); console.log({tied,lvl1,lvl2,still,higherSeeds:L.tiebreakNote(Object.fromEntries(Object.entries({...chalk,[rose]:id('Wake Forest'),[orange]:id('Georgia'),[final]:id('Georgia')})))}); console.table(L.PLAYERS.map((p,i)=>({p,max:o.max[i],chance:(100*mix.share[i]).toFixed(1)+'%'})));

@@ -45,7 +45,6 @@ tr.first td.pts,tr.first td.rk{color:var(--gold)}
 .name{background:none;border:0;padding:3px 0;font-weight:600;text-align:left}
 .name::after{content:"+";color:var(--muted);margin-left:9px;font-weight:400}
 .name[aria-expanded=true]::after{content:"\2212"}
-.out{color:var(--muted)}
 .detail td{background:var(--panel);text-align:left;padding:12px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{display:flex;align-items:center;gap:7px;background:var(--raise);border-radius:6px;padding:4px 10px 4px 5px;font-size:14px}
@@ -229,7 +228,7 @@ function standings(winners, baseline, chance){
   const pts = score(winners), keys = standingKeys(winners, pts), o = outlook(baseline || winners, chance);
   return PLAYERS.map((name,i) => ({name, pts:pts[i], key:keys[i], max:o.max[i], share:o.alive[i] ? o.share[i] : 0,
     rank:1+keys.filter(v => v > keys[i]).length, tied:keys.filter(v => v === keys[i]).length > 1}))
-    .sort((a,b) => b.key-a.key || b.share-a.share || a.name.localeCompare(b.name));
+    .sort((a,b) => b.key-a.key || a.name.localeCompare(b.name));
 }
 function eliminated(winners){
   const out = new Set();
@@ -369,12 +368,12 @@ function viewStandings(){
   const wins = {}; Object.values(using).forEach(t => wins[t] = (wins[t]||0)+1);
   return `<div class="head"><div><h2>Standings</h2><div class="note">${n} of 11 games final${tiebreakNote(using) ? '. '+esc(tiebreakNote(using)) : ''}</div></div>
    ${isLive ? `<label class="chk"><input type="checkbox" id="cl" data-key="cl" ${countLive?'checked':''}> Count teams leading right now</label>` : ''}</div>
-   ${liveStrip()}<div class="scroll"><table><thead><tr><th class="l">Rank</th><th class="l">Player</th><th>Points</th>${isLive&&countLive?'<th>From live games</th>':''}<th class="hide-s">Best possible</th><th>Can finish first</th></tr></thead><tbody>
+   ${liveStrip()}<div class="scroll"><table><thead><tr><th class="l">Rank</th><th class="l">Player</th><th>Points</th>${isLive&&countLive?'<th>From live games</th>':''}<th class="hide-s">Best possible</th></tr></thead><tbody>
    ${rows.map(r => { const o = open.has(r.name), extra = r.pts - base[PLAYERS.indexOf(r.name)];
-     return `<tr class="${r.rank===1&&r.pts?'first':''}"><td class="l rk">${rank(r)}</td><td class="l"><button class="name" data-key="p-${r.name}" data-open="${r.name}" aria-expanded="${o}">${r.name}</button></td><td class="pts">${r.pts}</td>${isLive&&countLive?`<td>${extra?'+'+extra:'0'}</td>`:''}<td class="hide-s">${r.max}</td><td class="${r.share?'':'out'}">${r.share?pct(r.share):'Out'}</td></tr>
+     return `<tr class="${r.rank===1&&r.pts?'first':''}"><td class="l rk">${rank(r)}</td><td class="l"><button class="name" data-key="p-${r.name}" data-open="${r.name}" aria-expanded="${o}">${r.name}</button></td><td class="pts">${r.pts}</td>${isLive&&countLive?`<td>${extra?'+'+extra:'0'}</td>`:''}<td class="hide-s">${r.max}</td></tr>
      ${o?`<tr class="detail"><td colspan="6"><div class="chips">${TEAMS.map((t,c)=>({t,v:PICKS[r.name][c]})).sort((a,b)=>b.v-a.v).map(({t,v})=>`<span class="chip ${dead.has(t.id)?'dead':''}">${logo(t.id)}${t.name} <b>${v}</b>${wins[t.id]?` × ${wins[t.id]} = ${v*wins[t.id]}`:dead.has(t.id)?' out':''}</span>`).join('')}</div></td></tr>`:''}`; }).join('')}
    </tbody></table></div>
-   <p class="note">Points are a player's rank for a team times that team's playoff wins. A first-round bye doesn't count as a win. “Can finish first” is the chance of winning the pool. Ties are broken by the higher rank given to the national champion, then to the runner-up; anyone still level shares first. The chance uses ESPN's live win probability for games in progress, DraftKings betting odds for games with both teams set, and ESPN's team ratings for later matchups.</p>`;
+   <p class="note">Points are a player's rank for a team times that team's playoff wins. A first-round bye doesn't count as a win. Ties are broken by the higher rank given to the national champion, then to the runner-up. Anyone still level splits first place.</p>`;
 }
 function feeder(s){ const g = G.find(x => x.id === s.w), w = sides(g,finals(live)); return w[0]&&w[1] ? `${T[w[0]].name} / ${T[w[1]].name} winner` : `${g.label} winner`; }
 function situation(x){
@@ -413,8 +412,8 @@ function viewScenarios(){
     return `<div class="slot" role="group" aria-label="${g.label}" style="grid-column:${r+1};grid-row:${g.row+1}/span ${[1,1,2,4][r]}"><div class="lab">${lock?'Final':r===3?'Las Vegas':r?g.label:live[g.id]?.state==='in'?'<span class="livetxt">Live now</span>':'&nbsp;'}</div>${ss.map((t,i) => t ?
       `<button class="pick ${w[g.id]&&w[g.id]!==t?'lostp':''}" data-key="${g.id}-${i}" data-game="${g.id}" data-team="${t}" aria-pressed="${w[g.id]===t}" ${lock?'disabled':''}>${logo(t)}<span>${T[t].name}<small>Seed ${T[t].seed}</small></span>${q!==null?`<span class="wp">${pct(i?1-q:q)}</span>`:''}</button>` :
       `<button class="pick tbd" disabled>To be picked</button>`).join('')}</div>`; }).join('')}`).join('')}</div>
-  <section class="side-table" aria-live="polite"><h2>${esc(head)}</h2><p class="note">${esc(tiebreakNote(w) || 'Pool scores from final games plus your picks')}</p><table><thead><tr><th class="l">Rank</th><th class="l">Player</th><th>Points</th><th>${n===11?'Behind':'Can finish first'}</th></tr></thead><tbody>
-  ${rows.map(r=>`<tr class="${r.rank===1&&r.pts?'first':''}"><td class="l rk">${rank(r)}</td><td class="l">${r.name}</td><td class="pts">${r.pts}</td><td class="${r.share?'':'out'}">${n===11?(r.rank===1?'–':rows[0].pts-r.pts||'Tiebreak'):r.share?pct(r.share):'Out'}</td></tr>`).join('')}</tbody></table></section></div>`;
+  <section class="side-table" aria-live="polite"><h2>${esc(head)}</h2><p class="note">${esc(tiebreakNote(w) || 'Pool scores from final games plus your picks')}</p><table><thead><tr><th class="l">Rank</th><th class="l">Player</th><th>Points</th><th>Behind</th></tr></thead><tbody>
+  ${rows.map(r=>`<tr class="${r.rank===1&&r.pts?'first':''}"><td class="l rk">${rank(r)}</td><td class="l">${r.name}</td><td class="pts">${r.pts}</td><td>${r.rank===1?'–':rows[0].pts-r.pts||'Tiebreak'}</td></tr>`).join('')}</tbody></table></section></div>`;
 }
 function viewPicks(){
   const dead = eliminated(finals(live));

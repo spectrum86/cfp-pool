@@ -325,7 +325,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const logo = id => `<img class="logo" alt="" src="https://a.espncdn.com/i/teamlogos/ncaa/500/${id}.png">`;
 const pct = x => x === 0 ? '0%' : x < .01 ? '<1%' : x > .99 && x < 1 ? '>99%' : Math.round(x*100)+'%';
-let ratings = FPI, ratingsAt = 0, live = {}, updated = null, failed = false, picks = {}, countLive = true, open = new Set(), msg = '', timer;
+let ratings = FPI, ratingsAt = 0, live = {}, updated = null, failed = false, picks = {}, countLive = false, open = new Set(), msg = '', timer;
 try { const c = JSON.parse(localStorage.cfpFeed); live = c.live; updated = new Date(c.at); if (c.ratings) ratings = c.ratings; } catch {}
 
 // Scenario picks live in the URL so a scenario can be shared: one digit per game.

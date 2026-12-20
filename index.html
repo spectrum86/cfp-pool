@@ -83,6 +83,7 @@ tr.first td.pts,tr.first td.rk{color:var(--gold)}
 .pick .wp{margin-left:auto;font-variant-numeric:tabular-nums}
 .pick:disabled{cursor:default}
 .pick.lostp{color:var(--muted)}
+.out{color:var(--muted)}
 .side-table{position:sticky;top:66px;background:var(--panel);border-radius:9px;padding:14px 6px 6px}
 .side-table h2,.side-table p{padding:0 10px}
 .side-table p{margin:5px 0 6px}
@@ -325,6 +326,10 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const logo = id => `<img class="logo" alt="" src="https://a.espncdn.com/i/teamlogos/ncaa/500/${id}.png">`;
 const pct = x => x === 0 ? '0%' : x < .01 ? '<1%' : x > .99 && x < 1 ? '>99%' : Math.round(x*100)+'%';
+// Opening the page with ?odds adds the "Can finish first" column. The regular link leaves it out.
+const showOdds = new URLSearchParams(location.search).has('odds');
+if (showOdds) document.title += ' (odds)';
+const shareCell = r => `<td class="${r.share?'':'out'}">${r.share?pct(r.share):'Out'}</td>`;
 let ratings = FPI, ratingsAt = 0, live = {}, updated = null, failed = false, picks = {}, countLive = false, open = new Set(), msg = '', timer;
 try { const c = JSON.parse(localStorage.cfpFeed); live = c.live; updated = new Date(c.at); if (c.ratings) ratings = c.ratings; } catch {}
 
@@ -340,6 +345,7 @@ function writeHash(){
   const code = G.map(g => w[g.id] ? 1 + sides(g,w).indexOf(w[g.id]) : 0).join('');
   history.replaceState(null,'','#scenarios/'+code);
 }
+const shareLink = () => location.origin+location.pathname+location.hash; // never includes ?odds
 const rank = r => (r.tied ? 'T' : '') + r.rank;
 
 // Compact score and situation for each game in progress, shown on every page except Games, which has its own cards.
@@ -356,12 +362,12 @@ function viewStandings(){
   const wins = {}; Object.values(using).forEach(t => wins[t] = (wins[t]||0)+1);
   return `<div class="head"><div><h2>Standings</h2><div class="note">${n} of 11 games final${tiebreakNote(using) ? '. '+esc(tiebreakNote(using)) : ''}</div></div>
    ${isLive ? `<label class="chk"><input type="checkbox" id="cl" data-key="cl" ${countLive?'checked':''}> Count teams leading right now</label>` : ''}</div>
-   ${liveStrip()}<div class="scroll"><table><thead><tr><th class="l">Rank</th><th class="l">Player</th><th>Points</th>${isLive&&countLive?'<th>From live games</th>':''}<th class="hide-s">Best possible</th></tr></thead><tbody>
+   ${liveStrip()}<div class="scroll"><table><thead><tr><th class="l">Rank</th><th class="l">Player</th><th>Points</th>${isLive&&countLive?'<th>From live games</th>':''}<th class="hide-s">Best possible</th>${showOdds?'<th>Can finish first</th>':''}</tr></thead><tbody>
    ${rows.map(r => { const o = open.has(r.name), extra = r.pts - base[PLAYERS.indexOf(r.name)];
-     return `<tr class="${r.rank===1&&r.pts?'first':''}"><td class="l rk">${rank(r)}</td><td class="l"><button class="name" data-key="p-${r.name}" data-open="${r.name}" aria-expanded="${o}">${r.name}</button></td><td class="pts">${r.pts}</td>${isLive&&countLive?`<td>${extra?'+'+extra:'0'}</td>`:''}<td class="hide-s">${r.max}</td></tr>
+     return `<tr class="${r.rank===1&&r.pts?'first':''}"><td class="l rk">${rank(r)}</td><td class="l"><button class="name" data-key="p-${r.name}" data-open="${r.name}" aria-expanded="${o}">${r.name}</button></td><td class="pts">${r.pts}</td>${isLive&&countLive?`<td>${extra?'+'+extra:'0'}</td>`:''}<td class="hide-s">${r.max}</td>${showOdds?shareCell(r):''}</tr>
      ${o?`<tr class="detail"><td colspan="6"><div class="chips">${TEAMS.map((t,c)=>({t,v:PICKS[r.name][c]})).sort((a,b)=>b.v-a.v).map(({t,v})=>`<span class="chip ${dead.has(t.id)?'dead':''}">${logo(t.id)}${t.name} <b>${v}</b>${wins[t.id]?` × ${wins[t.id]} = ${v*wins[t.id]}`:dead.has(t.id)?' out':''}</span>`).join('')}</div></td></tr>`:''}`; }).join('')}
    </tbody></table></div>
-   <p class="note">Points are a player's rank for a team times that team's playoff wins. A first-round bye doesn't count as a win. Ties are broken by the higher rank given to the national champion, then to the runner-up. Anyone still level splits first place.</p>`;
+   <p class="note">Points are a player's rank for a team times that team's playoff wins. A first-round bye doesn't count as a win. Ties are broken by the higher rank given to the national champion, then to the runner-up. Anyone still level splits first place.${showOdds?' “Can finish first” is the chance of winning or splitting the pool. It uses live win probability, betting odds and team ratings.':''}</p>`;
 }
 function feeder(s){ const g = G.find(x => x.id === s.w), w = sides(g,finals(live)); return w[0]&&w[1] ? `${T[w[0]].name} / ${T[w[1]].name} winner` : `${g.label} winner`; }
 function situation(x){
@@ -399,8 +405,8 @@ function viewScenarios(){
     return `<div class="slot" role="group" aria-label="${g.label}" style="grid-column:${r+1};grid-row:${g.row+1}/span ${[1,1,2,4][r]}"><div class="lab">${lock?'Final':r===3?'Las Vegas':r?g.label:live[g.id]?.state==='in'?'<span class="livetxt">Live now</span>':'&nbsp;'}</div>${ss.map((t,i) => t ?
       `<button class="pick ${w[g.id]&&w[g.id]!==t?'lostp':''}" data-key="${g.id}-${i}" data-game="${g.id}" data-team="${t}" aria-pressed="${w[g.id]===t}" ${lock?'disabled':''}>${logo(t)}<span>${T[t].name}<small>Seed ${T[t].seed}</small></span>${q!==null?`<span class="wp">${pct(i?1-q:q)}</span>`:''}</button>` :
       `<button class="pick tbd" disabled>To be picked</button>`).join('')}</div>`; }).join('')}`).join('')}</div>
-  <section class="side-table" aria-live="polite"><h2>${esc(head)}</h2><p class="note">${esc(tiebreakNote(w) || 'Pool scores from final games plus your picks')}</p><table><thead><tr><th class="l">Rank</th><th class="l">Player</th><th>Points</th><th>Behind</th></tr></thead><tbody>
-  ${rows.map(r=>`<tr class="${r.rank===1&&r.pts?'first':''}"><td class="l rk">${rank(r)}</td><td class="l">${r.name}</td><td class="pts">${r.pts}</td><td>${r.rank===1?'–':rows[0].pts-r.pts||'Tiebreak'}</td></tr>`).join('')}</tbody></table></section></div>`;
+  <section class="side-table" aria-live="polite"><h2>${esc(head)}</h2><p class="note">${esc(tiebreakNote(w) || 'Pool scores from final games plus your picks')}</p><table><thead><tr><th class="l">Rank</th><th class="l">Player</th><th>Points</th><th>${showOdds&&n<11?'Can finish first':'Behind'}</th></tr></thead><tbody>
+  ${rows.map(r=>`<tr class="${r.rank===1&&r.pts?'first':''}"><td class="l rk">${rank(r)}</td><td class="l">${r.name}</td><td class="pts">${r.pts}</td>${showOdds&&n<11?shareCell(r):`<td>${r.rank===1?'–':rows[0].pts-r.pts||'Tiebreak'}</td>`}</tr>`).join('')}</tbody></table></section></div>`;
 }
 function viewPicks(){
   const dead = eliminated(finals(live));
@@ -475,7 +481,7 @@ document.addEventListener('click', async e => {
   if (act === 'chalk') setPicks(fill(s => T[s[0]].seed < T[s[1]].seed ? s[0] : s[1]));
   if (act === 'random') setPicks(fill(s => s[Math.random() < .5 ? 0 : 1]));
   if (act === 'clear') setPicks({});
-  if (act === 'share') { writeHash(); try { await navigator.clipboard.writeText(location.href); msg = 'Link copied'; } catch { msg = 'Copy the link from the address bar'; } render(); }
+  if (act === 'share') { writeHash(); try { await navigator.clipboard.writeText(shareLink()); msg = 'Link copied'; } catch { msg = showOdds ? 'Your browser blocked copying' : 'Copy the link from the address bar'; } render(); }
 });
 document.addEventListener('change', e => {
   if (e.target.id === 'cl') { countLive = e.target.checked; render(); }

@@ -33,6 +33,7 @@ main.wrap{padding-top:26px;padding-bottom:60px}
 .note{color:var(--muted);font-size:14px;max-width:70ch}
 .btn{background:var(--raise);border:1px solid var(--line);border-radius:6px;padding:7px 13px;font-weight:500}
 .btn:hover{border-color:var(--muted)}
+select.btn{max-width:100%}
 .scroll{overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 th{font:600 15px var(--display);color:var(--muted);text-align:right;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:bottom}
@@ -213,6 +214,17 @@ function outlook(winners, chance){
   }, chance);
   return {max, share, alive, n};
 }
+// Outcome with the biggest win (or smallest loss). margin > 0 wins, 0 ties; points is the gap to the best rival.
+function bestPath(winners, player){
+  const me = PLAYERS.indexOf(player); let best = null;
+  eachOutcome(winners, w => {
+    const s = score(w), k = standingKeys(w,s);
+    let rival = -1; k.forEach((v,i) => { if (i !== me && (rival < 0 || v > k[rival])) rival = i; });
+    const margin = k[me]-k[rival];
+    if (!best || margin > best.margin) best = {margin, points:s[me]-s[rival], winners:{...w}};
+  });
+  return best;
+}
 function standings(winners, baseline, chance){
   const pts = score(winners), keys = standingKeys(winners, pts), o = outlook(baseline || winners, chance);
   return PLAYERS.map((name,i) => ({name, pts:pts[i], key:keys[i], max:o.max[i], share:o.alive[i] ? o.share[i] : 0,
@@ -326,8 +338,8 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const logo = id => `<img class="logo" alt="" src="https://a.espncdn.com/i/teamlogos/ncaa/500/${id}.png">`;
 const pct = x => x === 0 ? '0%' : x < .01 ? '<1%' : x > .99 && x < 1 ? '>99%' : Math.round(x*100)+'%';
-// Opening the page with ?odds adds the "Can finish first" column and the option to count live leads.
-// The regular link has neither: its points come only from completed games.
+// Opening the page with ?odds adds the "Can finish first" column, the option to count live leads, and the menu that shows how a player wins.
+// The regular link has none of them: its points come only from completed games.
 const showOdds = new URLSearchParams(location.search).has('odds');
 if (showOdds) document.title += ' (odds)';
 const shareCell = r => `<td class="${r.share?'':'out'}">${r.share?pct(r.share):'Out'}</td>`;
@@ -400,7 +412,8 @@ function viewScenarios(){
   const top = rows.filter(r => r.rank === 1).map(r => r.name);
   const head = n === 11 ? `${top.join(' and ')} ${top.length>1?'tie for first':'wins the pool'}` : n ? `${n} of 11 games decided` : 'Pick a winner to start';
   return `<h2>Scenarios</h2><p class="note" style="margin:5px 0 14px">Click a team to send it through. Click it again to undo. Percentages are each team's chance to win that matchup. Final games are locked in.</p>
-  ${liveStrip()}<div class="tools"><button class="btn" data-act="favorites" data-key="favorites">Favorites win</button><button class="btn" data-act="chalk" data-key="chalk">Higher seeds win</button><button class="btn" data-act="random" data-key="random">Random</button><button class="btn" data-act="clear" data-key="clear">Clear</button><button class="btn" data-act="share" data-key="share">Copy link</button>
+  ${liveStrip()}<div class="tools">${showOdds ? `<select class="btn" id="path" data-key="path" aria-label="Show a way for a player to win"><option value="">Show how a player wins…</option>${PLAYERS.map(p=>`<option>${p}</option>`).join('')}</select>` : ''}
+  <button class="btn" data-act="favorites" data-key="favorites">Favorites win</button><button class="btn" data-act="chalk" data-key="chalk">Higher seeds win</button><button class="btn" data-act="random" data-key="random">Random</button><button class="btn" data-act="clear" data-key="clear">Clear</button><button class="btn" data-act="share" data-key="share">Copy link</button>
   <span class="note" id="msg" role="status">${esc(msg)}</span></div>
   <div class="scen"><div class="bracket">${ROUNDS.map((name,r) => `<h3 style="grid-column:${r+1};grid-row:1">${name}</h3>${G.filter(g=>g.r===r).map(g => { const ss = sides(g,w), lock = !!done[g.id], q = !lock && ss[0] && ss[1] ? chance(g, ...ss) : null;
     return `<div class="slot" role="group" aria-label="${g.label}" style="grid-column:${r+1};grid-row:${g.row+1}/span ${[1,1,2,4][r]}"><div class="lab">${lock?'Final':r===3?'Las Vegas':r?g.label:live[g.id]?.state==='in'?'<span class="livetxt">Live now</span>':'&nbsp;'}</div>${ss.map((t,i) => t ?
@@ -486,6 +499,11 @@ document.addEventListener('click', async e => {
 });
 document.addEventListener('change', e => {
   if (e.target.id === 'cl') { countLive = e.target.checked; render(); }
+  if (e.target.id === 'path' && e.target.value) {
+    const p = e.target.value, b = bestPath(finals(live), p);
+    const by = b.points ? `by ${Math.abs(b.points)}` : 'on a tiebreaker';
+    setPicks(b.winners, b.margin > 0 ? `${p}'s best result: wins ${by}` : b.margin === 0 ? `${p}'s best result: a tie for first` : `${p} can't finish first. Closest result: loses ${by}`);
+  }
 });
 addEventListener('hashchange', () => { readHash(); msg = ''; render(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });

@@ -326,7 +326,8 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const logo = id => `<img class="logo" alt="" src="https://a.espncdn.com/i/teamlogos/ncaa/500/${id}.png">`;
 const pct = x => x === 0 ? '0%' : x < .01 ? '<1%' : x > .99 && x < 1 ? '>99%' : Math.round(x*100)+'%';
-// Opening the page with ?odds adds the "Can finish first" column. The regular link leaves it out.
+// Opening the page with ?odds adds the "Can finish first" column and the option to count live leads.
+// The regular link has neither: its points come only from completed games.
 const showOdds = new URLSearchParams(location.search).has('odds');
 if (showOdds) document.title += ' (odds)';
 const shareCell = r => `<td class="${r.share?'':'out'}">${r.share?pct(r.share):'Out'}</td>`;
@@ -361,7 +362,7 @@ function viewStandings(){
   const base = score(done), rows = standings(using, done, chances(live, ratings)), dead = eliminated(done), n = Object.keys(done).length;
   const wins = {}; Object.values(using).forEach(t => wins[t] = (wins[t]||0)+1);
   return `<div class="head"><div><h2>Standings</h2><div class="note">${n} of 11 games final${tiebreakNote(using) ? '. '+esc(tiebreakNote(using)) : ''}</div></div>
-   ${isLive ? `<label class="chk"><input type="checkbox" id="cl" data-key="cl" ${countLive?'checked':''}> Count teams leading right now</label>` : ''}</div>
+   ${isLive && showOdds ? `<label class="chk"><input type="checkbox" id="cl" data-key="cl" ${countLive?'checked':''}> Count teams leading right now</label>` : ''}</div>
    ${liveStrip()}<div class="scroll"><table><thead><tr><th class="l">Rank</th><th class="l">Player</th><th>Points</th>${isLive&&countLive?'<th>From live games</th>':''}<th class="hide-s">Best possible</th>${showOdds?'<th>Can finish first</th>':''}</tr></thead><tbody>
    ${rows.map(r => { const o = open.has(r.name), extra = r.pts - base[PLAYERS.indexOf(r.name)];
      return `<tr class="${r.rank===1&&r.pts?'first':''}"><td class="l rk">${rank(r)}</td><td class="l"><button class="name" data-key="p-${r.name}" data-open="${r.name}" aria-expanded="${o}">${r.name}</button></td><td class="pts">${r.pts}</td>${isLive&&countLive?`<td>${extra?'+'+extra:'0'}</td>`:''}<td class="hide-s">${r.max}</td>${showOdds?shareCell(r):''}</tr>
